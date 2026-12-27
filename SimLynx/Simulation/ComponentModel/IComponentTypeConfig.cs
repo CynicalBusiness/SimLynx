@@ -1,5 +1,4 @@
 using System;
-using SimLynx.Simulation.ComponentModel.Prototyping;
 
 namespace SimLynx.Simulation.ComponentModel;
 
@@ -18,12 +17,14 @@ public interface IComponentTypeConfig
 /// Configuration for a <typeparamref name="TComponent"/> component type.
 /// </summary>
 /// <typeparam name="TComponent">The type of component.</typeparam>
-public interface IComponentTypeConfig<in TComponent> : IComponentTypeConfig
+public interface IComponentTypeConfig<TComponent> : IComponentTypeConfig
     where TComponent : Component
 {
+    Type IComponentTypeConfig.ComponentType => typeof(TComponent);
+
     /// <summary>
     /// Configures the component type.
     /// </summary>
     /// <param name="builder">The builder to configure the component type with.</param>
-    public void Configure(IComponentPrototype<TComponent> builder);
+    public void Configure(IComponentTypeBuilder builder);
 }

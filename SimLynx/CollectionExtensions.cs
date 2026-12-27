@@ -155,22 +155,21 @@ public static class CollectionExtensions
     }
     #endregion
 
-    #region IReadOnlyDictionary<TypeKey, TLimit>
-    extension<TLimit>(IReadOnlyTypeDictionary<TLimit> @this)
+    #region IReadOnlyDictionary<Type, TLimit>
+    extension<TLimit>(IReadOnlyDictionary<Type, TLimit> @this)
     {
         /// <summary>
-        /// Attempts to retrieve a value of type <typeparamref name="T"/> associated with the specified
-        /// <paramref name="key"/>. Returns <c>true</c> and sets <paramref name="value"/> if the value exists; otherwise,
-        /// returns <c>false</c>.
+        ///     Attempts to retrieve the <typeparamref name="T"/> value from the dictionary.
         /// </summary>
         /// <typeparam name="T">The type of the value to retrieve.</typeparam>
-        /// <param name="key">The key associated with the value.</param>
-        /// <param name="value">When this method returns, contains the value associated with the specified key if it exists; otherwise, the default value for the type.</param>
-        /// <returns><c>true</c> if the value exists and is of the correct type; otherwise, <c>false</c>.</returns>
-        public bool TryGetValue<T>(TypeKey<T> key, [MaybeNullWhen(false)] out T value)
+        /// <param name="value">Contains the value associated with the specified type if it exists; otherwise, the default value for the type.</param>
+        /// <returns>
+        ///     <see langword="true"/> only if a <typeparamref name="T"/> value exists.
+        /// </returns>
+        public bool TryGetValue<T>([MaybeNullWhen(false)] out T value)
             where T : TLimit
         {
-            if (@this.TryGetValue((TypeKey)key, out var obj) && obj is T typedValue)
+            if (@this.TryGetValue(typeof(T), out var obj) && obj is T typedValue)
             {
                 value = typedValue;
                 return true;
@@ -181,206 +180,16 @@ public static class CollectionExtensions
         }
 
         /// <summary>
-        /// Attempts to retrieve a value of type <typeparamref name="T"/> associated with the specified
-        /// <paramref name="id"/>. Returns <c>true</c> and sets <paramref name="value"/> if the value exists; otherwise,
-        /// returns <c>false</c>.
-        /// </summary>
-        /// <typeparam name="T">The type of the value to retrieve.</typeparam>
-        /// <param name="id">The tag associated with the value.</param>
-        /// <param name="value">
-        ///     When this method returns, contains the value associated with the specified tag if it
-        ///     exists; otherwise, the default value for the type.
-        /// </param>
-        /// <returns><c>true</c> if the value exists and is of the correct type; otherwise, <c>false</c>.</returns>
-        public bool TryGetValue<T>(Identifier id, [MaybeNullWhen(false)] out T value)
-            where T : TLimit
-        {
-            return @this.TryGetValue(new TypeKey<T>(id), out value);
-        }
-
-        /// <summary>
-        /// Attempts to retrieve a value of type <typeparamref name="T"/> with an empty tag. Returns <c>true</c> and
-        /// sets <paramref name="value"/> if the value exists; otherwise, returns <c>false</c>.
-        /// </summary>
-        /// <typeparam name="T">The type of the value to retrieve.</typeparam>
-        /// <param name="value">When this method returns, contains the value associated with the specified tag if it exists; otherwise, the default value for the type.</param>
-        /// <returns><c>true</c> if the value exists and is of the correct type; otherwise, <c>false</c>.</returns>
-        public bool TryGetValue<T>([MaybeNullWhen(false)] out T value)
-            where T : TLimit
-        {
-            return @this.TryGetValue(Identifier.Empty, out value);
-        }
-
-        /// <summary>
-        /// Determines whether the dictionary contains a value of type <typeparamref name="T"/> with an empty tag.
+        ///     Determines whether the dictionary contains a value of type <typeparamref name="T"/>.
         /// </summary>
         /// <typeparam name="T">The type of the value to check for.</typeparam>
-        /// <returns><c>true</c> if the value exists and is of the correct type; otherwise, <c>false</c>.</returns>
+        /// <returns>
+        ///     <see langword="true"/> only if a <typeparamref name="T"/> value exists.
+        /// </returns>
         public bool ContainsKey<T>()
             where T : TLimit
         {
             return @this.ContainsKey(typeof(T));
-        }
-
-        /// <summary>
-        /// Gets all pairs in the dictionary where the key's type is assignable to the specified <paramref name="type"/>.
-        /// </summary>
-        /// <param name="type">The type to filter the keys by.</param>
-        /// <returns>An enumerable of key-value pairs where the key's type is assignable to the specified type.</returns>
-        public IEnumerable<KeyValuePair<TypeKey, TLimit>> GetAll(Type type)
-        {
-            return @this.Where(kvp => kvp.Key.Type.IsAssignableTo(type));
-        }
-
-        /// <summary>
-        /// Gets all values in the dictionary where the key's type is assignable to the specified <paramref name="type"/>.
-        /// </summary>
-        /// <param name="type">The type to filter the keys by.</param>
-        /// <returns>An enumerable of values where the key's type is assignable to the specified type.</returns>
-        public IEnumerable<TLimit> GetAllValues(Type type)
-        {
-            return @this.Values.Where(value => value is not null && value.GetType().IsAssignableTo(type));
-        }
-
-        /// <summary>
-        /// Gets all pairs in the dictionary where the value is of type <typeparamref name="T"/>.
-        /// </summary>
-        /// <typeparam name="T">The type of the values to retrieve.</typeparam>
-        /// <returns>An enumerable of key-value pairs where the value is of type <typeparamref name="T"/>.</returns>
-        public IEnumerable<KeyValuePair<TypeKey, T>> GetAll<T>()
-        {
-            return @this.TrySelect(
-                (KeyValuePair<TypeKey, TLimit> kvp, out KeyValuePair<TypeKey, T> result) =>
-                {
-                    if (kvp.Value is T typedValue)
-                    {
-                        result = new KeyValuePair<TypeKey, T>(kvp.Key, typedValue);
-                        return true;
-                    }
-                    result = default;
-                    return false;
-                }
-            );
-        }
-
-        /// <summary>
-        /// Gets all values in the dictionary where the value is of type <typeparamref name="T"/>.
-        /// </summary>
-        /// <typeparam name="T">The type of the values to retrieve.</typeparam>
-        /// <returns>An enumerable of values where the value is of type <typeparamref name="T"/>.</returns>
-        public IEnumerable<T> GetAllValues<T>()
-        {
-            return @this.Values.OfType<T>();
-        }
-    }
-    #endregion
-
-    #region ITypeDictionary<TLimit>
-    extension<TLimit>(ITypeDictionary<TLimit> @this)
-    {
-        /// <summary>
-        /// Sets a value of type <typeparamref name="T"/> in the dictionary with an empty tag.
-        /// </summary>
-        /// <typeparam name="T">The type of the value to set.</typeparam>
-        /// <param name="value">The value to set.</param>
-        public void Set<T>(T value)
-            where T : TLimit
-        {
-            @this.Set(Symbol.Empty, value);
-        }
-
-        /// <summary>
-        /// Sets a value of type <typeparamref name="T"/> in the dictionary with the specified <paramref name="key"/>.
-        /// </summary>
-        /// <typeparam name="T">The type of the value to set.</typeparam>
-        /// <param name="key">The key associated with the value.</param>
-        /// <param name="value">The value to set.</param>
-        public void Set<T>(TypeKey<T> key, T value)
-            where T : TLimit
-        {
-            @this.Set(key.Id, value);
-        }
-
-        /// <summary>
-        /// Gets the value of type <typeparamref name="T"/> associated with the specified <paramref name="key"/>. If the
-        /// value does not exist, it is created using the provided <paramref name="valueFactory"/> and added to the
-        /// dictionary.
-        /// </summary>
-        /// <typeparam name="T">The type of the value to retrieve or create.</typeparam>
-        /// <param name="key">The key associated with the value.</param>
-        /// <param name="valueFactory">A function that creates the value if it does not exist.</param>
-        /// <returns>The existing or newly created value of type <typeparamref name="T"/>.</returns>
-        public T GetOrAdd<T>(TypeKey<T> key, Func<T> valueFactory)
-            where T : TLimit
-        {
-            return (T)@this.GetOrAdd((TypeKey)key, () => valueFactory())!;
-        }
-
-        /// <summary>
-        /// Gets the value of type <typeparamref name="T"/> associated with the specified <paramref name="key"/>. If the
-        /// value does not exist, it is created using its default constructor and added to the dictionary.
-        /// </summary>
-        /// <typeparam name="T">The type of the value to retrieve or create.</typeparam>
-        /// <param name="key">The key associated with the value.</param>
-        /// <returns>The existing or newly created <typeparamref name="T"/>.</returns>
-        public T GetOrAdd<T>(TypeKey<T> key)
-            where T : TLimit, new()
-        {
-            static T valueFactory() => new();
-            return @this.GetOrAdd(key, valueFactory);
-        }
-
-        /// <summary>
-        /// Gets or adds a value of type <typeparamref name="T"/> in the dictionary with the specified
-        /// <paramref name="id"/>, using the provided <paramref name="valueFactory"/> to create the value if it does
-        /// not exist.
-        /// </summary>
-        /// <typeparam name="T">The type of the value to retrieve or create.</typeparam>
-        /// <param name="id">The identifier associated with the value.</param>
-        /// <param name="valueFactory">A function that creates the value if it does not exist.</param>
-        /// <returns>The existing or newly created <typeparamref name="T"/>.</returns>
-        public T GetOrAdd<T>(Identifier id, Func<T> valueFactory)
-            where T : TLimit
-        {
-            return @this.GetOrAdd(new TypeKey<T>(id), valueFactory);
-        }
-
-        /// <summary>
-        /// Gets or adds a value of type <typeparamref name="T"/> in the dictionary with an empty identifier, using the
-        /// provided <paramref name="valueFactory"/> to create the value if it does not exist.
-        /// </summary>
-        /// <typeparam name="T">The type of the value to retrieve or create.</typeparam>
-        /// <param name="valueFactory">A function that creates the value if it does not exist.</param>
-        /// <returns>The existing or newly created <typeparamref name="T"/>.</returns>
-        public T GetOrAdd<T>(Func<T> valueFactory)
-            where T : TLimit
-        {
-            return @this.GetOrAdd(new TypeKey<T>(), valueFactory);
-        }
-
-        /// <summary>
-        /// Gets or adds a value of type <typeparamref name="T"/> in the dictionary with the specified
-        /// <paramref name="id"/>. If the value does not exist, it is created using its default constructor.
-        /// </summary>
-        /// <typeparam name="T">The type of the value to retrieve or create.</typeparam>
-        /// <param name="id">The identifier associated with the value.</param>
-        /// <returns>The existing or newly created <typeparamref name="T"/>.</returns>
-        public T GetOrAdd<T>(Identifier id)
-            where T : TLimit, new()
-        {
-            return @this.GetOrAdd(new TypeKey<T>(id));
-        }
-
-        /// <summary>
-        /// Gets or adds a value of type <typeparamref name="T"/> in the dictionary with an empty identifier. If the value
-        /// does not exist, it is created using its default constructor.
-        /// </summary>
-        /// <typeparam name="T">The type of the value to retrieve or create.</typeparam>
-        /// <returns>The existing or newly created <typeparamref name="T"/>.</returns>
-        public T GetOrAdd<T>()
-            where T : TLimit, new()
-        {
-            return @this.GetOrAdd(new TypeKey<T>());
         }
     }
     #endregion

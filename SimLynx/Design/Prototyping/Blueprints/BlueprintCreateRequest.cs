@@ -1,20 +1,39 @@
+using System;
+using System.Collections.Generic;
 using Autofac;
+using SimLynx.Core.Collections;
 
 namespace SimLynx.Design.Prototyping.Blueprints;
 
 /// <summary>
-/// Represents a request to create a new instance of a subject from a blueprint.
+///     Represents a request to create a new instance of a subject from a blueprint.
 /// </summary>
-/// <param name="scope">The Autofac scope used to resolve dependencies.</param>
-public class BlueprintCreateRequest(ILifetimeScope scope)
+public class BlueprintCreateRequest<TSubject>(IComponentContext container) : IBlueprintCreateOptions<TSubject>
 {
-    /// <summary>
-    /// The Autofac scope used to resolve dependencies during the creation of a new subject instance.
-    /// </summary>
-    public ILifetimeScope Scope { get; } = scope;
+    /// <inheritdoc/>
+    public IComponentContext Container { get; init; } = container;
 
-    /// <summary>
-    /// Additional context options to provide to this particular instance.
-    /// </summary>
-    public ITypeDictionary<object>? Options { get; init; }
+    /// <inheritdoc/>
+    public IReadOnlyTypedDictionary<IBlueprintContext> Context { get; init; } =
+        TypedDictionary<IBlueprintContext>.Readonly.Empty;
+
+    /// <inheritdoc/>
+    public Type SubjectType => typeof(TSubject);
+
+    /// <inheritdoc/>
+    public IReadOnlyCollection<BlueprintConfigAction> PreCreateHandlers { get; init; } = [];
+
+    /// <inheritdoc/>
+    public IReadOnlyCollection<BlueprintSubjectAction<TSubject>> PostCreateHandlers { get; init; } = [];
+
+    /// <inheritdoc/>
+    public IBlueprintInstanceOptions<TSubject> Clone()
+    {
+        return new BlueprintCreateRequest<TSubject>(Container)
+        {
+            Context = Context,
+            PreCreateHandlers = PreCreateHandlers,
+            PostCreateHandlers = PostCreateHandlers,
+        };
+    }
 }

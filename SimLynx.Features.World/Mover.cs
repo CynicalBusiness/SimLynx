@@ -1,5 +1,6 @@
 using System.Numerics;
 using SimLynx.Simulation.ComponentModel;
+using SimLynx.Simulation.ComponentModel.Schema;
 
 namespace SimLynx.Features.World;
 
@@ -11,7 +12,7 @@ public class Mover(IComponentContextInfo ctx) : Component(ctx)
     /// <summary>
     /// The transform this mover will move.
     /// </summary>
-    protected readonly ComponentRef<Transform> transform;
+    protected readonly ComponentDep<Transform> transform;
 
     /// <summary>
     /// State for the current local velocity, in units per second, applied to the position of the transform.
@@ -23,4 +24,12 @@ public class Mover(IComponentContextInfo ctx) : Component(ctx)
     /// before it is applied to the position.
     /// </summary>
     protected readonly InstanceState<Vector3> acceleration;
+
+    internal class Config : IComponentTypeConfig<Mover>
+    {
+        public void Configure(IComponentSchemaBuilder<Mover> builder)
+        {
+            builder.Dependency(x => x.transform).Explicit().Required();
+        }
+    }
 }

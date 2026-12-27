@@ -1,4 +1,5 @@
 using System;
+using SimLynx.Simulation.ComponentModel.Schema;
 
 namespace SimLynx.Simulation.ComponentModel;
 
@@ -28,4 +29,12 @@ public class Entity(IComponentContextInfo ctx) : Component(ctx)
     /// State for an entity's unique identifier.
     /// </summary>
     protected readonly InstanceState<Guid> entityId;
+
+    internal class Config : IComponentTypeConfig<Entity>
+    {
+        public void Configure(IComponentSchemaBuilder<Entity> builder)
+        {
+            throw new NotImplementedException();
+        }
+    }
 }

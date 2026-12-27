@@ -5,7 +5,7 @@ namespace SimLynx.Simulation.ComponentModel.Prototyping;
 /// <summary>
 /// Base class for a prototype of a <see cref="Component"/>.
 /// </summary>
-public class ComponentPrototype<TComponent>(Symbol id, PrototypeContext ctx)
+public class ComponentPrototype<TComponent>(Symbol id, IPrototypeContext ctx)
     : Prototype<TComponent>(id, ctx),
         IComponentPrototype<TComponent>
     where TComponent : Component

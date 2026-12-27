@@ -8,5 +8,5 @@ namespace SimLynx.Simulation.ComponentModel.Prototyping;
 /// <typeparam name="TEntity">The type of entity.</typeparam>
 /// <param name="id">The identifier of the entity prototype.</param>
 /// <param name="ctx">The prototype context.</param>
-public class EntityPrototype<TEntity>(Symbol id, PrototypeContext<TEntity> ctx) : ComponentPrototype<TEntity>(id, ctx)
+public class EntityPrototype<TEntity>(Symbol id, IPrototypeContext ctx) : ComponentPrototype<TEntity>(id, ctx)
     where TEntity : Entity { }

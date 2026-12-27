@@ -6,7 +6,7 @@ namespace SimLynx.Simulation.ComponentModel.Prototyping;
 
 /// <inheritdoc cref="IComponentConfig{TSubject, TComponent}"/>
 public class ComponentConfig<TSubject, TComponent>(PrototypeResolver<Component> prototypeResolver, Identifier name)
-    : PrototypeConfig<TSubject>(name),
+    : PrototypeConfigBase<TSubject>(name),
         IComponentConfig<TSubject, TComponent>
     where TSubject : Component
     where TComponent : Component

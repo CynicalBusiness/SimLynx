@@ -91,8 +91,12 @@ public readonly struct Symbol : IEquatable<Symbol>
     public static Identifier operator +(Symbol qualifier, Symbol specifier) => new(qualifier, specifier);
 
     /// <summary>
-    /// Creates or retrieves a named <see cref="Symbol"/> instance.
+    /// Retrieves a named <see cref="Symbol"/> for the given <paramref name="name"/> such that two symbols created
+    /// from the same name are equal.
     /// </summary>
+    /// <remarks>
+    /// If the provided name is <see langword="null"/> or empty, <see cref="Empty"/> is returned.
+    /// </remarks>
     /// <param name="name">The name of the symbol.</param>
     /// <returns>The named <see cref="Symbol"/> instance.</returns>
     public static Symbol For(string? name)
@@ -137,7 +141,8 @@ public readonly struct Symbol : IEquatable<Symbol>
     public bool IsNamed => value?.IsNamed ?? false;
 
     /// <summary>
-    /// The description of this symbol, if any.
+    /// The description of this symbol, if any. This will be the symbol's name if it is a named symbol, or any
+    /// arbitrary string for unique symbols, if provided.
     /// </summary>
     public string? Description => value?.Description;
 

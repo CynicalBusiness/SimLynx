@@ -126,7 +126,7 @@ public static class SimLynxExtensions
             }
         }
 
-#if !NET5_0_OR_GREATER // this method is included in .NET 8, use it directly when available
+#if !NET5_0_OR_GREATER // this method is included in .NET 5+, use it directly when available
         /// <summary>
         /// Determines whether the current type is assignable to the specified target type, inverse of
         /// <see cref="Type.IsAssignableFrom(Type)"/>.

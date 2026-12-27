@@ -1,77 +1,94 @@
-using System.Collections.Generic;
+using System;
 using System.ComponentModel;
 using SimLynx.Design.Prototyping.Blueprints;
-using SimLynx.Discovery.Content;
 
 namespace SimLynx.Design.Prototyping;
 
 /// <summary>
-/// A single configuration for a prototype.
+///     A single configuration for a prototype.
 /// </summary>
 public interface IPrototypeConfig : ICopyable<IPrototypeConfig>
 {
     /// <summary>
-    /// The ID of this configuration, unique for the config's slot.
+    ///     The ID of this configuration, unique for the config's slot.
     /// </summary>
     public Identifier Name { get; }
 
     /// <summary>
-    /// Whether this configuration is empty, meaning it has no effect on the prototype or its blueprint.
+    ///     The slot in which this configuration is defined, if any.
     /// </summary>
-    public bool IsEmpty { get; }
+    public IPrototypeConfigSlot Slot { get; }
 
     /// <summary>
-    /// The content providers attributed to having configured this config, if any.
-    /// </summary>
-    public IEnumerable<IContentProvider> Attributions { get; }
-
-    /// <summary>
-    /// Clears this config.
+    ///     Indicates that this configuration should reset any previous configurations for the same feature, acting
+    ///     as if this configuration is the first defined for the feature, completely overriding the others.
     /// </summary>
     /// <remarks>
-    /// This method only clears configuration (e.g. whatever would make <see cref="IsEmpty"/> <c>true</c>), but does
-    /// not affect other configs for the same feature (such as on base prototypes).
-    /// <br/>
-    /// To reset the feature to its default state irrespective of those configs, use <see cref="Reset"/> instead.
-    /// <br/>
-    /// For some implementations, the "reset" state may be cleared by this method.
+    ///     When copying this config to another, if this value is set, the other config is reset.
+    ///     <br/>
+    ///     Settings this value does not actually clear the state of any configs, only indicates that this config
+    ///     should "reset" the feature and be treated as first when applying.
+    ///     <br/>
+    ///     To clear the state of this config specifically, use <see cref="Clear"/> instead, or <see cref="Reset"/> to
+    ///     clear and set this value.
+    /// </remarks>
+    public bool IsReset { get; set; }
+
+    /// <summary>
+    ///     Clears this config.
+    /// </summary>
+    /// <remarks>
+    ///     This method wipes the state of *this* config, effectively returning it to its default state, but does not
+    ///     affect other configs for the same feature (such as on base prototypes) that may have been applied.
+    ///     <br/>
+    ///     To explicitly reset the feature, use <see cref="Reset"/> instead.
     /// </remarks>
     public void Clear();
 
     /// <summary>
-    /// Explicitly resets the feature configured by this config to its default state.
+    ///     Resets this config, effectively running <see cref="Clear"/> and setting <see cref="IsReset"/> to
+    ///     <see langword="true"/>.
     /// </summary>
-    /// <remarks>
-    /// This method indicates that the feature should begin again in its default state, irrespective of other configs
-    /// for the feature (such as on base prototypes), as if it had never been configured.
-    /// <br/>
-    /// To simply clear this particular config, use <see cref="Clear"/> instead.
-    /// </remarks>
     public void Reset();
 
     /// <summary>
-    /// Adds an attribution to this config attributing the given <paramref name="provider"/>.
-    /// </summary>
-    /// <param name="provider">The provider to attribute.</param>
-    public void Attribute(IContentProvider provider);
-
-    /// <summary>
-    /// Validates this configuration, throwing an exception if it is invalid in its current state.
+    ///     Validates this configuration, throwing an exception if it is invalid in its current state.
     /// </summary>
     public void Validate();
+
+    /// <summary>
+    ///     Applies this configuration to a blueprint <paramref name="builder"/>.
+    /// </summary>
+    /// <param name="builder">The blueprint builder to which this configuration should be applied.</param>
+    /// <returns>True if the configuration was applied, false if none was done/needed.</returns>
+    [EditorBrowsable(EditorBrowsableState.Advanced)]
+    public bool Apply(IBlueprintBuilder builder);
 }
 
 /// <summary>
-/// A type of <see cref="IPrototypeConfig"/> for a <typeparamref name="TSubject"/> subject.
+///     A type of <see cref="IPrototypeConfig"/> for a <typeparamref name="TSubject"/> subject.
 /// </summary>
-public interface IPrototypeConfig<TSubject> : IPrototypeConfig
-    where TSubject : class, IPrototypeSubject
+public interface IPrototypeConfig<in TSubject> : IPrototypeConfig
 {
     /// <summary>
-    /// Applies this configuration to a blueprint <paramref name="builder"/>.
+    ///     The concrete type of subject this config configures.
+    /// </summary>
+    public Type SubjectType { get; }
+
+    /// <summary>
+    ///     Applies this configuration to a blueprint <paramref name="builder"/>.
     /// </summary>
     /// <param name="builder">The blueprint builder to which this configuration should be applied.</param>
     /// <returns>True if the configuration was applied, false if none was done/needed.</returns>
     [EditorBrowsable(EditorBrowsableState.Advanced)]
     public bool Apply(IBlueprintBuilder<TSubject> builder);
+
+    bool IPrototypeConfig.Apply(IBlueprintBuilder builder)
+    {
+        if (builder is IBlueprintBuilder<TSubject> subjectBuilder)
+        {
+            return Apply(subjectBuilder);
+        }
+        return false;
+    }
 }

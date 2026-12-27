@@ -25,7 +25,7 @@ public static class Metadata
     {
         ArgumentNullException.ThrowIfNull(obj);
 
-        return metadataTable.GetValue(obj, _ => new TypeDictionary<object>());
+        return metadataTable.GetValue(obj, _ => new ContextDictionary<object>());
     }
 
     /// <summary>

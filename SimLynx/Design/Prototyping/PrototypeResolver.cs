@@ -6,14 +6,15 @@ using Autofac.Core;
 namespace SimLynx.Design.Prototyping;
 
 /// <summary>
-/// Resolver for prototypes.
+///     Resolver for prototypes.
 /// </summary>
 /// <param name="container">The component context used to resolve prototypes.</param>
-public class PrototypeResolver<TBaseSubject>(IComponentContext container)
+/// <param name="implKey">The key used to resolve the prototype implementation.</param>
+public class PrototypeResolver<TBaseSubject>(IComponentContext container, Symbol implKey)
     where TBaseSubject : class, IPrototypeSubject
 {
     /// <summary>
-    /// Resolves a prototype with the given <typeparamref name="TSubject"/> subject type, setting
+    ///     Resolves a prototype with the given <typeparamref name="TSubject"/> subject type, setting
     /// <paramref name="isAbstract"/> and <paramref name="basePrototype"/> if provided.
     /// </summary>
     /// <typeparam name="TSubject">The type of the subject for the prototype.</typeparam>
@@ -38,6 +39,6 @@ public class PrototypeResolver<TBaseSubject>(IComponentContext container)
             parameters = parameters.Append(new NamedPropertyParameter(nameof(IPrototype.Base), basePrototype.Value));
         }
 
-        return container.ResolveKeyed<IPrototype<TSubject>>(typeof(TBaseSubject), parameters);
+        return container.ResolveKeyed<IPrototype<TSubject>>(implKey, parameters);
     }
 }

@@ -1,50 +1,40 @@
-using System.Collections.Generic;
-
 namespace SimLynx.Design.Prototyping;
 
 /// <summary>
-/// A slot for prototype configurations.
+///     A slot that may hold a config.
 /// </summary>
-public interface IPrototypeConfigSlot
+public interface IPrototypeConfigSlot : ICopyable<IPrototypeConfigSlot>
 {
     /// <summary>
-    /// Gets the ID of this config slot.
+    ///     The name of the slot and config it may hold.
     /// </summary>
-    public Identifier Id { get; }
+    public Identifier Name { get; }
 
     /// <summary>
-    /// Gets whether this config slot is supported in its current context.
+    ///     The parent config this slot is defined in.
     /// </summary>
-    public bool IsSupported { get; }
+    public IPrototypeConfig? Parent { get; }
 
     /// <summary>
-    /// Gets the configuration for the given <paramref name="name"/> in this slot. If it does not exist, this will
-    /// attempt to create it, returning <c>null</c> if it cannot be created (such as if it is not valid/supported).
+    ///     The config defined in this slot, creating it if not already.
     /// </summary>
-    /// <param name="name">The identifier of the configuration.</param>
-    /// <returns>The configuration for the given identifier.</returns>
-    public IPrototypeConfig? this[Identifier name] { get; }
+    public IPrototypeConfig Config { get; }
 
     /// <summary>
-    /// Gets all configurations owned by this slot.
+    ///     Indicates whether this slot has a config created.
     /// </summary>
-    /// <returns>All configurations in this slot.</returns>
-    public IEnumerable<IPrototypeConfig> GetOwn();
+    public bool HasConfig { get; }
 }
 
 /// <summary>
-/// A slot for <typeparamref name="TConfig"/> prototype configurations on a <typeparamref name="TSubject"/> prototype.
+///     A slot that may hold a <typeparamref name="TConfig"/> config.
 /// </summary>
-/// <typeparam name="TSubject">The type of the prototype subject.</typeparam>
-/// <typeparam name="TConfig">The type of configuration this slot accepts.</typeparam>
-public interface IPrototypeConfigSlot<in TSubject, out TConfig>
-    : IPrototypeConfigSlotFor<TSubject>,
-        IPrototypeConfigSlotOf<TConfig>
-    where TConfig : IPrototypeConfig
-    where TSubject : class, IPrototypeSubject
+/// <typeparam name="TConfig">The type of configuration this slot holds.</typeparam>
+public interface IPrototypeConfigSlot<out TConfig> : IPrototypeConfigSlot
+    where TConfig : class, IPrototypeConfig
 {
-    /// <inheritdoc cref="IPrototypeConfigSlot.this[Identifier]"/>
-    public new TConfig? this[Identifier name] { get; }
+    /// <inheritdoc cref="IPrototypeConfigSlot.Config"/>
+    public new TConfig Config { get; }
 
-    IPrototypeConfig? IPrototypeConfigSlot.this[Identifier name] => this[name];
+    IPrototypeConfig IPrototypeConfigSlot.Config => Config;
 }

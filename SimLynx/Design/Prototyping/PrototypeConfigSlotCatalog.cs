@@ -9,21 +9,46 @@ using SimLynx.Core;
 namespace SimLynx.Design.Prototyping;
 
 /// <summary>
-/// Catalog of prototype configuration slots. Can be used to resolve slot instances and metadata about them.
+///     Prototype config catalog which can be used to resolve slots from the DI container.
 /// </summary>
 public class PrototypeConfigSlotCatalog
 {
     /// <summary>
-    /// Creates a new catalog of prototype configuration slots.
+    ///     Throws an <see cref="ArgumentException"/> if the provided <paramref name="configType"/> is not a valid
+    ///     config type or type definition. Valid config types must implement <see cref="IPrototypeConfig"/> and,
+    ///     optionally, may be a generic type definition accepting a single generic argument, the concrete subject type.
+    /// </summary>
+    /// <param name="configType"></param>
+    /// <exception cref="ArgumentException"></exception>
+    public static void ThrowIfInvalidConfigType(Type configType)
+    {
+        if (!configType.IsAssignableTo(typeof(IPrototypeConfig)))
+        {
+            throw new ArgumentException(
+                $"The provided slot type {configType} must implement IPrototypeConfig.",
+                nameof(configType)
+            );
+        }
+
+        if (configType.IsGenericTypeDefinition && configType.GetGenericArguments().Length != 1)
+        {
+            throw new ArgumentException(
+                $"The provided slot type {configType} is a generic type definition, but it must accept exactly one generic argument.",
+                nameof(configType)
+            );
+        }
+    }
+
+    /// <summary>
+    ///     Creates a new catalog of prototype configuration slots.
     /// </summary>
     /// <remarks>
-    /// Definitions are stable-sorted by descending priority for slot configuration; equal-priority definitions retain
-    /// <paramref name="slotDefs"/> order. Slot IDs must be unique. Config-type aliases may be shared by multiple
-    /// definitions and retain their original registration order independently of priority.
+    ///     Definitions are stable-sorted by descending priority for slot configuration; equal-priority definitions
+    ///     retain registration order.
     /// </remarks>
-    /// <param name="slotDefs">Slot definitions to include in the catalog.</param>
+    /// <param name="slotDefs">The slot definitions to include in the catalog.</param>
     /// <param name="container">The Autofac container used to resolve slot instances.</param>
-    public PrototypeConfigSlotCatalog(IEnumerable<PrototypeConfigSlotDef> slotDefs, IComponentContext container)
+    public PrototypeConfigSlotCatalog(IEnumerable<Definition> slotDefs, IComponentContext container)
     {
         Entries =
         [
@@ -33,215 +58,268 @@ public class PrototypeConfigSlotCatalog
                 .Select((tuple, i) => new Entry(tuple.def, container, sortIndex: i, registrationIndex: tuple.i)),
         ];
 
-        EntriesById = Entries.ToDictionary(entry => entry.Def.Id, entry => entry);
-        EntriesByConfigType = Entries
-            .SelectMany(entry => entry.Def.ConfigTypes, (entry, configType) => (entry, configType))
-            .GroupBy(tuple => tuple.configType, tuple => tuple.entry)
-            .ToDictionary(
-                group => group.Key,
-                group => (IReadOnlyList<Entry>)[.. group.OrderBy(entry => entry.RegistrationIndex).Reverse()]
-            );
+        EntriesByName = Entries.ToDictionary(entry => entry.Def.Name, entry => entry);
     }
 
     /// <summary>
-    /// List of all entries in this catalog, stable-sorted by descending priority and then registration order.
+    ///     List of all entries in this catalog, stable-sorted by descending priority and then registration order.
     /// </summary>
     public IReadOnlyList<Entry> Entries { get; }
 
     /// <summary>
-    /// Dictionary of all entries in this catalog, keyed by their unique slot ID.
+    ///     Dictionary of all entries in this catalog, keyed by their slot name.
     /// </summary>
-    public IReadOnlyDictionary<Identifier, Entry> EntriesById { get; }
+    public IReadOnlyDictionary<Identifier, Entry> EntriesByName { get; }
 
     /// <summary>
-    /// Dictionary of all entries in this catalog, grouped by config types they support.
+    ///     Creates slots for all <typeparamref name="TConfig"/> configs in this catalog for the given
+    /// <paramref name="parent"/>.
     /// </summary>
-    /// <remarks>
-    /// Each candidate list is ordered by reverse registration order and does not use slot priority.
-    /// </remarks>
-    public IReadOnlyDictionary<Type, IReadOnlyList<Entry>> EntriesByConfigType { get; }
-
-    /// <summary>
-    /// Attempts to resolve a config slot for the given <paramref name="slotId"/> and <paramref name="prototype"/>.
-    /// If the slot is not found, or is not supported for the provided <paramref name="prototype"/>, returns false.
-    /// </summary>
-    /// <typeparam name="TSubject"></typeparam>
-    /// <param name="slotId"></param>
-    /// <param name="prototype"></param>
-    /// <param name="slot"></param>
-    /// <returns></returns>
-    public bool TryResolve<TSubject>(
-        Identifier slotId,
-        IPrototype<TSubject> prototype,
-        [MaybeNullWhen(false)] out IPrototypeConfigSlotFor<TSubject> slot
-    )
+    /// <typeparam name="TSubject">The subject type being configured.</typeparam>
+    /// <typeparam name="TConfig">The type of the configuration.</typeparam>
+    /// <param name="parent">The parent config instance.</param>
+    /// <returns>A dictionary of created slots keyed by their identifiers.</returns>
+    public SlotMap<TSubject, TConfig> CreateSlots<TSubject, TConfig>(IPrototypeConfig parent)
         where TSubject : class, IPrototypeSubject
+        where TConfig : class, IPrototypeConfig<TSubject>
     {
-        if (EntriesById.TryGetValue(slotId, out var entry))
-        {
-            return entry.TryResolve(prototype, out slot);
-        }
-
-        slot = null;
-        return false;
+        return new(parent, this);
     }
 
     /// <summary>
-    /// Attempts to resolve all config slots for the given <paramref name="configType"/> which are supported for
-    /// the given <paramref name="prototype"/>.
-    /// If no slots are found, or none are supported for the provided <paramref name="prototype"/>, returns an empty
-    /// enumeration.
+    ///     Creates slots for all configs in this catalog for the given <paramref name="parent"/>.
     /// </summary>
-    /// <remarks>
-    /// Exact closed-generic aliases are enumerated before aliases for the corresponding open-generic type definition.
-    /// Within either specificity group, candidates are tried in reverse registration order; priority is ignored.
-    /// Candidates that cannot be closed by Autofac for <typeparamref name="TSubject"/>, or whose constructed slot
-    /// reports <see cref="IPrototypeConfigSlot.IsSupported"/> as false, are skipped.
-    /// </remarks>
-    /// <typeparam name="TSubject">The type of the prototype subject.</typeparam>
-    /// <param name="prototype">The prototype instance for which to resolve the config slots.</param>
-    /// <param name="configType">The type of the config slots to resolve.</param>
-    /// <returns>An enumeration of resolved config slots that are supported for the given prototype.</returns>
-    public IEnumerable<IPrototypeConfigSlotFor<TSubject>> ResolveByType<TSubject>(
-        IPrototype<TSubject> prototype,
-        Type configType
-    )
+    /// <typeparam name="TSubject">The subject type being configured.</typeparam>
+    /// <param name="parent">The parent config instance.</param>
+    /// <returns>A dictionary of created slots keyed by their identifiers.</returns>
+    public SlotMap<TSubject, IPrototypeConfig<TSubject>> CreateSlots<TSubject>(IPrototypeConfig parent)
         where TSubject : class, IPrototypeSubject
     {
-        IEnumerable<Entry> entries = [];
-        if (EntriesByConfigType.TryGetValue(configType, out var closedTypeEntries))
-        {
-            entries = entries.Concat(closedTypeEntries);
-        }
+        return CreateSlots<TSubject, IPrototypeConfig<TSubject>>(parent);
+    }
 
-        if (
-            configType.IsGenericType
-            && EntriesByConfigType.TryGetValue(configType.GetGenericTypeDefinition(), out var openTypeEntries)
-        )
+    /// <summary>
+    ///     Prototype config slot implementation which resolves configs based on defs registered to the catalog.
+    /// </summary>
+    /// <typeparam name="TConfig">The type of configuration this slot holds.</typeparam>
+    public class Slot<TConfig> : PrototypeConfigSlotBase<TConfig>.FromFactory
+        where TConfig : class, IPrototypeConfig
+    {
+        /// <inheritdoc cref="Slot{TConfig}"/>
+        /// <remarks>
+        ///     If the <paramref name="def"/> has <see cref="Definition.Eager"/> set, the config will be resolved
+        ///     immediately; otherwise, it will be resolved lazily on first access.
+        /// </remarks>
+        /// <param name="def">The slot definition.</param>
+        /// <param name="configFactory">The factory function to create the config instance.</param>
+        /// <param name="parent">The parent config this slot is defined in.</param>
+        public Slot(Definition def, IPrototypeConfig parent, Factory configFactory)
+            : base(def.Name, parent, configFactory)
         {
-            entries = entries.Concat(openTypeEntries);
-        }
-
-        foreach (var entry in entries)
-        {
-            if (entry.TryResolve(prototype, out var slot))
+            if (def.Eager)
             {
-                yield return slot;
+                // force eager creation of the config by accessing it immediately
+                _ = Config;
             }
         }
     }
 
-    /// <inheritdoc cref="ResolveByType{TSubject}(IPrototype{TSubject}, Type)"/>
-    /// <typeparam name="TSubject">The type of the prototype subject.</typeparam>
-    /// <typeparam name="TConfig">The type of the config slots to resolve.</typeparam>
-    public IEnumerable<IPrototypeConfigSlot<TSubject, TConfig>> ResolveByType<TSubject, TConfig>(
-        IPrototype<TSubject> prototype
-    )
-        where TSubject : class, IPrototypeSubject
-        where TConfig : class, IPrototypeConfig
-    {
-        return ResolveByType(prototype, typeof(TConfig)).OfType<IPrototypeConfigSlot<TSubject, TConfig>>();
-    }
-
     /// <summary>
-    /// Attempts to resolve the first config slot for the given <paramref name="configType"/> and
-    /// <paramref name="prototype"/> according to config-type alias precedence. If no slot is found or supported,
-    /// returns false.
+    ///     Helper to store and lazily resolve catalog slots.
     /// </summary>
-    /// <typeparam name="TSubject">The type of the prototype subject to resolve for.</typeparam>
-    /// <param name="prototype">The prototype instance for which to resolve the config slot.</param>
-    /// <param name="configType">The type of the config slot to resolve.</param>
-    /// <param name="slot">The resolved config slot, if found and supported; otherwise, null.</param>
-    /// <returns>True if the config slot was successfully resolved and is supported; otherwise, false.</returns>
-    public bool TryResolve<TSubject>(
-        IPrototype<TSubject> prototype,
-        Type configType,
-        [MaybeNullWhen(false)] out IPrototypeConfigSlotFor<TSubject> slot
-    )
-        where TSubject : class, IPrototypeSubject
+    /// <typeparam name="TSubject">The subject type of the configuration.</typeparam>
+    /// <typeparam name="TConfig">The type of configuration this slot holds.</typeparam>
+    public class SlotMap<TSubject, TConfig> : PrototypeConfigSlotMapBase<Slot<TConfig>>
+        where TConfig : class, IPrototypeConfig<TSubject>
     {
-        slot = ResolveByType(prototype, configType).FirstOrDefault();
-        return slot is not null;
+        private readonly IPrototypeConfig parent;
+        private readonly PrototypeConfigSlotCatalog catalog;
+
+        /// <summary>
+        ///     Creates a new lazy slots map for the given <paramref name="parent"/> config and <paramref name="catalog"/>.
+        /// </summary>
+        /// <param name="parent">The parent config instance.</param>
+        /// <param name="catalog">The catalog containing slot definitions.</param>
+        public SlotMap(IPrototypeConfig parent, PrototypeConfigSlotCatalog catalog)
+        {
+            this.parent = parent;
+            this.catalog = catalog;
+
+            foreach (var eagerEntry in catalog.Entries.Where(entry => entry.Def.Eager))
+            {
+                // eagerly initialize slots whose def is eager
+                TryGetSlot(eagerEntry.Def.Name, out _);
+            }
+        }
+
+        /// <inheritdoc/>
+        public override IEnumerable<Identifier> Keys => catalog.EntriesByName.Keys;
+
+        /// <inheritdoc/>
+        protected override bool TryCreateSlot(Identifier name, [MaybeNullWhen(false)] out Slot<TConfig> slot)
+        {
+            if (
+                catalog.EntriesByName.TryGetValue(name, out var entry)
+                && entry.TryCreateSlot<TSubject, TConfig>(parent, out slot)
+            )
+            {
+                return true;
+            }
+
+            slot = null;
+            return false;
+        }
     }
 
     /// <summary>
-    /// Attempts to resolve the first config slot for the given <paramref name="prototype"/> and
-    /// <typeparamref name="TConfig"/> according to config-type alias precedence. If no slot is found or supported,
-    /// returns false.
+    ///     Definition of a slot for use in a slot catalog.
     /// </summary>
-    /// <typeparam name="TSubject">The type of the prototype subject to resolve for.</typeparam>
-    /// <typeparam name="TConfig">The type of the config slot to resolve.</typeparam>
-    /// <param name="prototype">The prototype instance for which to resolve the config slot.</param>
-    /// <param name="slot">The resolved config slot, if found and supported; otherwise, null.</param>
-    /// <returns>True if the config slot was successfully resolved and is supported; otherwise, false.</returns>
-    public bool TryResolve<TSubject, TConfig>(
-        IPrototype<TSubject> prototype,
-        [MaybeNullWhen(false)] out IPrototypeConfigSlot<TSubject, TConfig> slot
-    )
-        where TSubject : class, IPrototypeSubject
-        where TConfig : class, IPrototypeConfig
+    public class Definition
     {
-        slot = ResolveByType<TSubject, TConfig>(prototype).FirstOrDefault();
-        return slot is not null;
+        /// <summary>
+        ///     Creates a new catalog entry for a prototype configuration slot.
+        /// </summary>
+        /// <param name="slotName">Name of the slot.</param>
+        /// <param name="configType">Concrete type of the slot.</param>
+        /// <exception cref="ArgumentException">If the slot name or type is invalid</exception>
+        public Definition(Identifier slotName, Type configType)
+        {
+            if (!slotName.IsSpecified)
+            {
+                throw new ArgumentException("Slot name cannot be empty or unspecified.", nameof(slotName));
+            }
+
+            ThrowIfInvalidConfigType(configType);
+
+            Name = slotName;
+            ConfigType = configType;
+        }
+
+        /// <summary>
+        ///     Name of the configured slot.
+        /// </summary>
+        public Identifier Name { get; }
+
+        /// <summary>
+        ///     Type of the config to be used in this slot. Must implement <see cref="IPrototypeConfig"/> and may be
+        ///     an open generic type that will be closed with the subject type of the prototype when resolved.
+        /// </summary>
+        public Type ConfigType { get; }
+
+        /// <summary>
+        ///     Indicates this slot should be eagerly initialized when the prototype is created, rather than lazily when
+        ///     a config is first requested from it.
+        /// </summary>
+        public bool Eager { get; init; } = false;
+
+        /// <summary>
+        ///     Priority of the slot. Higher-priority slots will be configured first. Equal-priority slots retain
+        ///     registration order.
+        /// </summary>
+        public sbyte Priority { get; init; } = Priorities.Default;
+
+        /// <summary>
+        ///     Optional function to determine whether this slot is valid for a given parent config. If not provided,
+        ///     the slot is always valid.
+        /// </summary>
+        public Func<IPrototypeConfig, bool> Predicate { get; init; } = static _ => true;
     }
 
     /// <summary>
-    /// Entry in a slot catalog.
+    ///     Entry in a slot catalog.
     /// </summary>
     /// <param name="def">The slot definition.</param>
     /// <param name="container">The Autofac container used to resolve slot instances.</param>
     /// <param name="sortIndex">The sort index of this entry in the catalog.</param>
     /// <param name="registrationIndex">The index of the order slots were registered.</param>
-    public class Entry(PrototypeConfigSlotDef def, IComponentContext container, int sortIndex, int registrationIndex)
+    public class Entry(Definition def, IComponentContext container, int sortIndex, int registrationIndex)
     {
-        /// <summary>
-        /// The slot definition for this entry.
-        /// </summary>
-        public PrototypeConfigSlotDef Def { get; } = def;
+        private delegate bool TryResolveFunc<T>(out PrototypeConfigSlotBase<T>.FromFactory.Factory factory)
+            where T : class, IPrototypeConfig;
 
         /// <summary>
-        /// The sorting index of this entry in the catalog, determining the order in which slots are configured.
+        ///     The slot definition for this entry.
+        /// </summary>
+        public Definition Def { get; } = def;
+
+        /// <summary>
+        ///     The sorting index of this entry in the catalog, determining the order in which slots are configured.
         /// </summary>
         public int SortIndex { get; } = sortIndex;
 
         /// <summary>
-        /// The index of the order slots were registered.
+        ///     The index of the order slots were registered.
         /// </summary>
         public int RegistrationIndex { get; } = registrationIndex;
 
         /// <summary>
-        /// Attempts to resolve a config slot for the given <paramref name="prototype"/>. If the slot is unavailable or
-        /// contextually unsupported for the provided <paramref name="prototype"/>, returns false.
+        ///     Tries to create a slot for the given <paramref name="parent"/> based on this entry's definition.
         /// </summary>
-        /// <remarks>
-        /// Autofac treats an open-generic registration whose constraints reject <typeparamref name="TSubject"/> as
-        /// unavailable. Failures while activating an otherwise compatible registration propagate; they are not
-        /// interpreted as an unsupported slot. Context-specific applicability is expressed by
-        /// <see cref="IPrototypeConfigSlot.IsSupported"/> after successful activation.
-        /// </remarks>
-        /// <typeparam name="TSubject">The type of the prototype subject to resolve for.</typeparam>
-        /// <param name="prototype">The prototype instance for which to resolve the config slot.</param>
-        /// <param name="slot">The resolved config slot, if found and supported; otherwise, null.</param>
-        /// <returns>True if the config slot was successfully resolved and is supported; otherwise, false.</returns>
-        public bool TryResolve<TSubject>(
-            IPrototype<TSubject> prototype,
-            [MaybeNullWhen(false)] out IPrototypeConfigSlotFor<TSubject> slot
+        /// <typeparam name="TSubject">The subject type being configured.</typeparam>
+        /// <param name="parent">The parent config instance for which to create the config slot.</param>
+        /// <param name="slot">The created slot if successful; otherwise, null.</param>
+        /// <returns>True if the slot was successfully created; otherwise, false.</returns>
+        public bool TryCreateSlot<TSubject>(
+            IPrototypeConfig parent,
+            [MaybeNullWhen(false)] out Slot<IPrototypeConfig<TSubject>> slot
         )
             where TSubject : class, IPrototypeSubject
         {
-            var serviceType = new KeyedService(Def.Id, typeof(IPrototypeConfigSlotFor<TSubject>));
-            if (
-                container.TryResolveService(
-                    serviceType,
-                    [new CovariantTypedParameter(prototype, ceilingType: typeof(IPrototype<TSubject>))],
-                    out var rawSlot
-                )
-            )
+            return TryCreateSlot<TSubject, IPrototypeConfig<TSubject>>(parent, out slot);
+        }
+
+        /// <summary>
+        ///     Tries to create a <typeparamref name="TConfig"/> slot for the given <paramref name="parent"/> based on
+        ///     this entry's definition.
+        /// </summary>
+        /// <typeparam name="TSubject">The subject type being configured.</typeparam>
+        /// <typeparam name="TConfig">The type of configuration the slot holds.</typeparam>
+        /// <param name="parent">The parent config instance for which to create the config slot.</param>
+        /// <param name="slot">The created slot if successful; otherwise, null.</param>
+        /// <returns>True if the slot was successfully created; otherwise, false.</returns>
+        public bool TryCreateSlot<TSubject, TConfig>(
+            IPrototypeConfig parent,
+            [MaybeNullWhen(false)] out Slot<TConfig> slot
+        )
+            where TConfig : class, IPrototypeConfig<TSubject>
+        {
+            if (!Def.Predicate.Invoke(parent))
             {
-                slot = (IPrototypeConfigSlotFor<TSubject>)rawSlot;
-                return slot.IsSupported;
+                goto fail;
             }
 
+            var serviceType = Def.ConfigType;
+            if (serviceType.IsGenericTypeDefinition)
+            {
+                try
+                {
+                    serviceType = serviceType.MakeGenericType(typeof(TSubject));
+                }
+                catch (Exception)
+                {
+                    goto fail;
+                }
+            }
+
+            if (!serviceType.IsAssignableTo(typeof(TConfig)))
+            {
+                goto fail;
+            }
+
+            var funcType = typeof(Func<,>).MakeGenericType(typeof(Slot<TConfig>), serviceType);
+            if (
+                container.TryResolveService(
+                    new TypedService(funcType),
+                    [CovariantTypedParameter.From(parent, typeof(IPrototypeConfig))],
+                    out var configFactoryObj
+                ) && configFactoryObj is Func<Slot<TConfig>, TConfig> configFactory
+            )
+            {
+                slot = new Slot<TConfig>(Def, parent, (s) => configFactory((Slot<TConfig>)s));
+                return true;
+            }
+
+            fail:
             slot = null;
             return false;
         }

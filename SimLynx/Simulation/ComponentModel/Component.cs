@@ -1,4 +1,5 @@
 using SimLynx.Design.Prototyping;
+using SimLynx.Design.Prototyping.Properties;
 using SimLynx.Simulation.ComponentModel.Prototyping;
 
 namespace SimLynx.Simulation.ComponentModel;
@@ -25,6 +26,7 @@ public abstract class Component(IComponentContextInfo ctx) : IPrototypeSubject
     /// <summary>
     /// The prototype of this component.
     /// </summary>
+    [Configurable(false)]
     public IComponentPrototype Prototype => Context.Prototype;
     IPrototype IPrototypeSubject.Prototype => Prototype;
 }

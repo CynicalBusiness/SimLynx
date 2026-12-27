@@ -15,7 +15,7 @@ public static class ComponentConfigSlot
     /// <summary>
     /// The slot ID for the component config slot.
     /// </summary>
-    public static readonly Identifier SLOT_ID = "components";
+    public static readonly Identifier SlotId = "components";
 
     /// <summary>
     /// Attempts to parse a component config name into its component type and, if present, given name.
@@ -74,7 +74,7 @@ public static class ComponentConfigSlot
 public class ComponentConfigSlot<TSubject>(
     IComponentPrototype<TSubject> prototype,
     PrototypeResolver<Component> prototypeResolver
-) : PrototypeConfigSlot<TSubject, IComponentConfig<TSubject>>(prototype)
+) : PrototypeConfigSlotBase<TSubject, IComponentConfig<TSubject>>(prototype)
     where TSubject : Component
 {
     private readonly MethodInfo _genericCreateMethod = typeof(ComponentConfigSlot<TSubject>).GetMethod(

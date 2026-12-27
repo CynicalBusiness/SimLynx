@@ -11,7 +11,7 @@ public enum DependencyResolutionModes
     /// <summary>
     /// Default optional dependency behavior.
     /// </summary>
-    Optional = 0,
+    Default = 0,
 
     /// <summary>
     /// Indicates the dependency is required and must be satisfied.

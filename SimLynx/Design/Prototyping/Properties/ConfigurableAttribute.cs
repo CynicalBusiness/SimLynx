@@ -10,8 +10,8 @@ namespace SimLynx.Design.Prototyping.Properties;
 /// a non-public property to be configured (as it otherwise would not be) or preventing a public property from being
 /// configured.
 /// </remarks>
-/// <param name="isConfigurable">Sets whether the property <see cref="IsConfigurable"/>.</param>
-[AttributeUsage(AttributeTargets.Property, Inherited = true, AllowMultiple = false)]
+/// <param name="isConfigurable">Sets whether the property <see cref="Configurable"/>.</param>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, Inherited = true, AllowMultiple = false)]
 public sealed class ConfigurableAttribute(bool isConfigurable) : Attribute
 {
     /// <summary>
@@ -24,5 +24,5 @@ public sealed class ConfigurableAttribute(bool isConfigurable) : Attribute
     /// Indicates whether the property is configurable by its corresponding prototype. If false, the property will be ignored
     /// when configuring a prototype object from a prototype.
     /// </summary>
-    public bool IsConfigurable { get; } = isConfigurable;
+    public bool Configurable { get; } = isConfigurable;
 }

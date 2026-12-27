@@ -134,7 +134,9 @@ public static class HookExtensions
         >()
             where THook : IHook<TPayload>
         {
-            return @this.RegisterType<THook>().ApplyHookDefaults(typeof(TPayload));
+            var builder = @this.RegisterType<THook>().AsSelf();
+            builder.ApplyHookRegistrations(typeof(TPayload));
+            return builder;
         }
 
         /// <summary>
@@ -183,20 +185,54 @@ public static class HookExtensions
                 );
             }
 
-            return @this.RegisterType(hookType).ApplyHookDefaults(payloadType);
+            var builder = @this.RegisterType(hookType).AsSelf();
+            builder.ApplyHookRegistrations(payloadType);
+            return builder;
+        }
+
+        /// <summary>
+        ///     Registers a generic hook for the specified <paramref name="payloadType"/> type definition.
+        /// </summary>
+        /// <param name="payloadType">The type of the payload for the generic hook.</param>
+        /// <returns>The registration builder for the generic hook.</returns>
+        public IRegistrationBuilder<
+            object,
+            ConcreteReflectionActivatorData,
+            SingleRegistrationStyle
+        > RegisterGenericHook(Type payloadType)
+        {
+            return @this.RegisterGenericHook(payloadType, typeof(Hook<>));
+        }
+
+        /// <summary>
+        ///     Registers a generic hook of the specified <paramref name="hookType"/> for the specified
+        /// <paramref name="payloadType"/> type definition.
+        /// </summary>
+        /// <param name="payloadType">The type of the payload for the generic hook.</param>
+        /// <param name="hookType">The type of the generic hook to register.</param>
+        /// <returns>The registration builder for the generic hook.</returns>
+        /// <exception cref="NotImplementedException"></exception>
+        public IRegistrationBuilder<
+            object,
+            ConcreteReflectionActivatorData,
+            SingleRegistrationStyle
+        > RegisterGenericHook(Type payloadType, Type hookType)
+        {
+            ArgumentNullException.ThrowIfNull(payloadType, nameof(payloadType));
+            ArgumentNullException.ThrowIfNull(hookType, nameof(hookType));
+
+            // TODO
+            throw new NotImplementedException("Generic hook registration is not yet implemented.");
         }
     }
 
-    extension<TLimit>(IRegistrationBuilder<TLimit, ConcreteReflectionActivatorData, SingleRegistrationStyle> @this)
+    extension<TLimit>(IRegistrationBuilder<TLimit, ReflectionActivatorData, SingleRegistrationStyle> @this)
     {
-        private IRegistrationBuilder<
-            TLimit,
-            ConcreteReflectionActivatorData,
-            SingleRegistrationStyle
-        > ApplyHookDefaults(Type payloadType)
+        private IRegistrationBuilder<TLimit, ReflectionActivatorData, SingleRegistrationStyle> ApplyHookRegistrations(
+            Type payloadType
+        )
         {
             return @this
-                .AsSelf()
                 .As<IHook>()
                 .As(typeof(IHook<>).MakeGenericType(payloadType))
                 .As(typeof(IHookable<>).MakeGenericType(payloadType))

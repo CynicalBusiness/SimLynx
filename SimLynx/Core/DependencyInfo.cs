@@ -1,12 +1,12 @@
 namespace SimLynx.Core;
 
 /// <summary>
-/// Represents a dependency of a component on another component type.
+/// Represents a dependency on a(n) <typeparamref name="TTarget"/>.
 /// </summary>
-/// <typeparam name="T">The type of item key being depended on or resolved.</typeparam>
+/// <typeparam name="TTarget">The type of item key being depended on or resolved.</typeparam>
 /// <param name="Key">The item key being depended on or resolved.</param>
 /// <param name="Modes">The resolution modes for the dependency.</param>
-public record class DependencyInfo<T>(T Key, DependencyResolutionModes Modes = default)
+public record class DependencyInfo<TTarget>(TTarget Key, DependencyResolutionModes Modes = default)
 {
     /// <summary>
     /// Indicates whether the dependency is required to be satisfied.

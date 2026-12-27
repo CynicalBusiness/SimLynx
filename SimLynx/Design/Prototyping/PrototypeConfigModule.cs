@@ -3,9 +3,9 @@ using Autofac;
 namespace SimLynx.Design.Prototyping;
 
 /// <summary>
-/// Module which registers a prototype configuration slot type.
+///     Module which registers a prototype configuration slot type.
 /// </summary>
-public class PrototypeConfigModule(PrototypeConfigSlotDef options) : Module
+public class PrototypeConfigModule(PrototypeConfigSlotCatalog.Definition options) : Module
 {
     /// <inheritdoc/>
     protected override void Load(ContainerBuilder builder)
@@ -14,8 +14,9 @@ public class PrototypeConfigModule(PrototypeConfigSlotDef options) : Module
 
         // only register the actual type def; lookup by config type is the catalog's responsibility
         builder
-            .RegisterGeneric(options.TypeDef)
-            .Keyed(options.Id, typeof(IPrototypeConfigSlotFor<>))
+            .RegisterGeneric(options.ConfigType)
+            .Keyed(options.Name, options.ConfigType)
+            .Keyed(options.Name, typeof(IPrototypeConfig<>))
             .InstancePerDependency();
     }
 }

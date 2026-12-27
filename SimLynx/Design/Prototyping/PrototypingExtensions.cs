@@ -1,10 +1,8 @@
-using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Autofac;
 using Autofac.Core.Registration;
-using SimLynx.Discovery.Content;
 
 namespace SimLynx.Design.Prototyping;
 
@@ -13,6 +11,108 @@ namespace SimLynx.Design.Prototyping;
 /// </summary>
 public static class PrototypingExtensions
 {
+    extension(IPrototypeConfig @this)
+    {
+        /// <summary>
+        /// The prototype that this config is associated with.
+        /// </summary>
+        /// <remarks>
+        /// If this config is itself a prototype, this property will return this prototype.
+        /// </remarks>
+        public IPrototype? Prototype
+        {
+            get
+            {
+                if (@this is IPrototype prototype)
+                {
+                    return prototype;
+                }
+
+                return @this.Slot?.Parent?.Prototype;
+            }
+        }
+
+        /// <summary>
+        /// The parent config of this config, or <see langword="null"/> if this config is the root of its graph.
+        /// </summary>
+        public IPrototypeConfig? Parent => @this.Slot?.Parent;
+
+        /// <summary>
+        /// The <see cref="get_Prototype"/> of the <see cref="get_Parent"/> of this config, or <see langword="null"/> if
+        /// this config is the root of its graph.
+        /// </summary>
+        public IPrototype? ParentPrototype => @this.Parent?.Prototype;
+    }
+
+    extension<TValue>(IValuePrototypeConfig<TValue> @this)
+    {
+        /// <summary>
+        /// Tries to create a factory function to create a value from this configuration, applying all configurations
+        /// to the value.
+        /// </summary>
+        /// <param name="provider">The created provider function if successful.</param>
+        /// <returns><c>true</c> if a provider function was successfully created; otherwise, <c>false</c>.</returns>
+        public bool TryCreateProvider([MaybeNullWhen(false)] out IValuePrototypeConfig<TValue>.Provider provider)
+        {
+            if (!@this.TryCreateFactory(out var factory))
+            {
+                provider = null;
+                return false;
+            }
+
+            var configFunc = @this.CombineConfigurations();
+            provider = context => configFunc(factory(context));
+            return true;
+        }
+    }
+
+    extension(IPrototypeConfigMap @this)
+    {
+        /// <summary>
+        ///     Gets the config of the given type for the given <paramref name="id"/>, if it exists and is assignable
+        ///     to <typeparamref name="TConfig"/>.
+        /// </summary>
+        /// <typeparam name="TConfig">The type of the configuration to retrieve.</typeparam>
+        /// <param name="id">The name of the configuration slot.</param>
+        /// <returns>
+        ///     The configuration of the given type if it exists and is assignable to <typeparamref name="TConfig"/>;
+        ///     otherwise, <see langword="null"/>.
+        /// </returns>
+        public TConfig? GetConfig<TConfig>(Identifier id)
+            where TConfig : class, IPrototypeConfig
+        {
+            return (@this[id] as IPrototypeConfigSlot<TConfig>)?.Config;
+        }
+
+        /// <inheritdoc cref="GetConfig{TConfig}(IPrototypeConfigMap, Identifier)"/>
+        public TConfig? GetConfig<TConfig>(TypeId<TConfig> id)
+            where TConfig : class, IPrototypeConfig
+        {
+            return (@this[id.Id] as IPrototypeConfigSlot<TConfig>)?.Config;
+        }
+    }
+
+    extension<TSlot>(IPrototypeConfigMap<TSlot> @this)
+        where TSlot : class, IPrototypeConfigSlot
+    {
+        /// <summary>
+        /// Gets the slots in this map that have a config.
+        /// </summary>
+        public IEnumerable<TSlot> ConfiguredSlots => @this.CurrentSlots.Where(slot => slot.HasConfig);
+
+        /// <summary>
+        /// Gets a slot from this map by a given <paramref name="slotKey"/>, if it exists and is of the correct type.
+        /// </summary>
+        /// <typeparam name="T">The type of the slot to retrieve.</typeparam>
+        /// <param name="slotKey">The key of the slot to retrieve.</param>
+        /// <returns>The slot if it exists and is of the correct type; otherwise, <c>null</c>.</returns>
+        public T? GetSlot<T>(TypeId<T> slotKey)
+            where T : class, IPrototypeConfig
+        {
+            return @this[slotKey.Id] as T;
+        }
+    }
+
     extension(IPrototype @this)
     {
         /// <summary>
@@ -33,231 +133,6 @@ public static class PrototypingExtensions
             }
             return false;
         }
-
-        /// <summary>
-        /// Attempts to get a config for the given <paramref name="slotId"/> and <paramref name="configName"/>.
-        /// </summary>
-        /// <param name="slotId">The ID of the slot to retrieve the config from.</param>
-        /// <param name="configName">The name of the config to retrieve.</param>
-        /// <param name="config">The retrieved config if found; otherwise, null.</param>
-        /// <returns>True if the config was found; otherwise, false.</returns>
-        public bool TryGetConfig(Symbol slotId, string configName, [MaybeNullWhen(false)] out IPrototypeConfig config)
-        {
-            if (@this.TryGetSlot(slotId, out var slot))
-            {
-                config = slot[configName];
-                return config is not null;
-            }
-
-            config = null;
-            return false;
-        }
-
-        /// <summary>
-        /// Attempts to get a config of type <typeparamref name="TConfig"/> for the given <paramref name="configName"/>.
-        /// </summary>
-        /// <typeparam name="TConfig">The type of the config to retrieve.</typeparam>
-        /// <param name="configName">The name of the config to retrieve.</param>
-        /// <param name="config">The retrieved config if found; otherwise, null.</param>
-        /// <returns>True if the config was found; otherwise, false.</returns>
-        public bool TryGetConfig<TConfig>(string configName, [MaybeNullWhen(false)] out TConfig config)
-            where TConfig : class, IPrototypeConfig
-        {
-            if (@this.TryGetSlot<TConfig>(out var slot))
-            {
-                config = slot[configName];
-                return config is not null;
-            }
-            config = null;
-            return false;
-        }
-
-        /// <summary>
-        /// Attempts to get a config slot for the given <paramref name="slotId"/>.
-        /// </summary>
-        /// <param name="slotId">The ID of the slot to retrieve.</param>
-        /// <returns>The config slot if found; otherwise, null.</returns>
-        public IPrototypeConfigSlot? GetSlot(Symbol slotId)
-        {
-            if (@this.TryGetSlot(slotId, out var slot))
-            {
-                return slot;
-            }
-            return null;
-        }
-
-        /// <summary>
-        /// Attempts to get a config slot of type <typeparamref name="TConfig"/>.
-        /// </summary>
-        /// <typeparam name="TConfig">The type of the config slot to retrieve.</typeparam>
-        /// <returns>The config slot if found; otherwise, null.</returns>
-        public IPrototypeConfigSlotOf<TConfig>? GetSlot<TConfig>()
-            where TConfig : class, IPrototypeConfig
-        {
-            if (@this.TryGetSlot<TConfig>(out var slot))
-            {
-                return slot;
-            }
-            return null;
-        }
-
-        /// <summary>
-        /// Gets a config for the given <paramref name="slotId"/> and <paramref name="configName"/>.
-        /// </summary>
-        /// <param name="slotId">The ID of the slot to retrieve the config from.</param>
-        /// <param name="configName">The name of the config to retrieve.</param>
-        /// <returns>The config if found; otherwise, null.</returns>
-        public IPrototypeConfig? GetConfig(Symbol slotId, string configName)
-        {
-            return @this.GetSlot(slotId)?[configName];
-        }
-
-        /// <summary>
-        /// Gets a config of type <typeparamref name="TConfig"/> for the given <paramref name="configName"/>, triggering
-        /// one to be created if it doesn't otherwise exist, if possible.
-        /// </summary>
-        /// <typeparam name="TConfig">The type of the config to retrieve.</typeparam>
-        /// <param name="configName">The name of the config to retrieve.</param>
-        /// <returns>The config if found; otherwise, null.</returns>
-        public TConfig? GetConfig<TConfig>(string configName)
-            where TConfig : class, IPrototypeConfig
-        {
-            return @this.GetSlot<TConfig>()?[configName];
-        }
-
-        /// <summary>
-        /// Walks the prototype hierarchy, yielding all ancestor prototypes of this prototype, not including itself,
-        /// starting from its immediate base prototype. If the prototype has no base, this will yield nothing.
-        /// </summary>
-        /// <returns></returns>
-        public IEnumerable<IPrototype> GetAncestors(bool includeSelf = false)
-        {
-            var current = includeSelf ? @this : @this.Base;
-            while (current is not null)
-            {
-                yield return current;
-                current = current.Base;
-            }
-        }
-
-        /// <summary>
-        /// Walks the prototype hierarchy downward from the root prototype, yielding all ancestor prototypes of this
-        /// prototype, optionally including itself.
-        /// </summary>
-        /// <param name="includeSelf">Whether to include the current prototype itself in the results as the last element.</param>
-        /// <returns>An enumerable of ancestor prototypes starting from the root.</returns>
-        public IEnumerable<IPrototype> GetAncestorsFromRoot(bool includeSelf = false)
-        {
-            var ancestors = @this.GetAncestors().Reverse();
-            if (includeSelf)
-            {
-                ancestors = ancestors.Append(@this);
-            }
-            return ancestors;
-        }
-
-        /// <summary>
-        /// Gets a deduplicated enumeration of all attributions for this prototype, not including those of its
-        /// ancestors.
-        /// </summary>
-        /// <returns>The enumeration of own attributions for this prototype.</returns>
-        public IEnumerable<IContentProvider> GetOwnAttributions()
-        {
-            return @this
-                .Slots.SelectMany(s => s.GetOwn())
-                .SelectMany(c => c.Attributions)
-                .Distinct(ContentProviderComparer.Default);
-        }
-
-        /// <summary>
-        /// Gets a deduplicated enumeration of all attributions for this prototype and its ancestors, starting
-        /// from the root prototype and ending with this prototype, in order of application.
-        /// </summary>
-        /// <returns>The deduplicated enumeration of all attributions for this prototype and its ancestors.</returns>
-        public IEnumerable<IContentProvider> GetAllAttributions()
-        {
-            return @this
-                .GetAncestorsFromRoot(includeSelf: true)
-                .SelectMany(p => p.GetOwnAttributions())
-                .Distinct(ContentProviderComparer.Default);
-        }
-    }
-
-    extension(IPrototypeConfigSlot @this)
-    {
-        /// <inheritdoc cref="IPrototypeConfigSlot.this[Identifier]"/>
-        public IPrototypeConfig? Get(Identifier name)
-        {
-            return @this[name];
-        }
-    }
-
-    extension<TValue>(IPrototypeValueConfigOf<TValue> @this)
-    {
-        /// <summary>
-        /// Sets a constant value for this config.
-        /// </summary>
-        /// <param name="value">The constant value to set for this config.</param>
-        public void SetValue(TValue value)
-        {
-            @this.Configure(() => value);
-        }
-    }
-
-    extension<TSubject, TConfig>(IPrototypeConfigSlot<TSubject, TConfig> @this)
-        where TSubject : class, IPrototypeSubject
-        where TConfig : class, IPrototypeConfig<TSubject>
-    {
-        /// <inheritdoc cref="IPrototypeConfigSlot{TSubject, TConfig}.this[Identifier]"/>
-        public TConfig? Get(Identifier name)
-        {
-            return @this[name];
-        }
-
-        /// <param name="name">The name of the config.</param>
-        /// <param name="config">The configuration found/created, if any.</param>
-        /// <returns>If the configuration was found/created.</returns>
-        /// <inheritdoc cref="IPrototypeConfigSlot{TSubject, TConfig}.this[Identifier]"/>
-        public bool TryGet(Identifier name, [MaybeNullWhen(false)] out TConfig config)
-        {
-            config = @this[name];
-            return config is not null;
-        }
-
-        /// <summary>
-        /// Gets a config by name, creating it if it does not exist and can be created.
-        /// </summary>
-        /// <param name="name">The name of the config.</param>
-        /// <returns>The config, if found; otherwise, null.</returns>
-        public TConfig? Get(string name)
-        {
-            return @this[Identifier.Parse(name)];
-        }
-
-        /// <summary>
-        /// Attempts to get a config by name, creating it if it does not exist and can be created.
-        /// </summary>
-        /// <param name="name">The name of the config.</param>
-        /// <param name="config">The configuration found/created, if any.</param>
-        /// <returns>If the configuration was found/created.</returns>
-        public bool TryGet(string name, [MaybeNullWhen(false)] out TConfig config)
-        {
-            config = @this.Get(name);
-            return config is not null;
-        }
-    }
-
-    extension(IPrototypeSubject @this)
-    {
-        /// <summary>
-        /// Checks if this object is an "instance of" the given prototype by determining if its prototype chain contains the given prototype.
-        /// </summary>
-        /// <param name="prototype">The prototype to check against.</param>
-        /// <returns>True if the object is an instance of the given prototype; otherwise, false.</returns>
-        public bool IsOf(IPrototype prototype)
-        {
-            return @this.Prototype.Extends(prototype);
-        }
     }
 
     extension(ContainerBuilder @this)
@@ -267,7 +142,7 @@ public static class PrototypingExtensions
         /// </summary>
         /// <param name="def">The prototype config slot definition to register.</param>
         /// <returns>The module registrar for the registered module.</returns>
-        public IModuleRegistrar RegisterPrototypeConfigSlot(PrototypeConfigSlotDef def)
+        public IModuleRegistrar RegisterPrototypeConfigSlot(PrototypeConfigSlotCatalog.Definition def)
         {
             return @this.RegisterModule(new PrototypeConfigModule(def));
         }

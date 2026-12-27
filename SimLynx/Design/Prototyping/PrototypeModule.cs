@@ -1,13 +1,13 @@
 using System;
 using Autofac;
-using SimLynx.Core.Hooks;
+using Autofac.Core;
 using SimLynx.Design.Prototyping.Blueprints;
 using SimLynx.Simulation;
 
 namespace SimLynx.Design.Prototyping;
 
 /// <summary>
-/// Module to register prototyping services for a particular subject type.
+///     Module to register prototyping services (such as creating a registry) for a particular subject type.
 /// </summary>
 /// <typeparam name="TBaseSubject">The base type of the subject for which this module is registering prototyping services.</typeparam>
 public class PrototypeModule<TBaseSubject> : Module
@@ -16,7 +16,17 @@ public class PrototypeModule<TBaseSubject> : Module
     private static readonly string[] InjectableProps = [nameof(IPrototype.Base), nameof(IPrototype.IsAbstract)];
 
     /// <summary>
-    /// The concrete prototype, as a generic type definition.
+    ///     The tag associated with this module.
+    /// </summary>
+    public Symbol Tag { get; init; } = Symbol.For(typeof(TBaseSubject).Name);
+
+    /// <summary>
+    ///     Key used to register the concrete prototype in the container.
+    /// </summary>
+    public Symbol ImplementationKey { get; } = new Symbol($"PrototypeImpl<{typeof(TBaseSubject)}>");
+
+    /// <summary>
+    ///     The concrete prototype, as a generic type definition.
     /// </summary>
     public Type PrototypeImpl
     {
@@ -46,36 +56,35 @@ public class PrototypeModule<TBaseSubject> : Module
         }
     } = typeof(Prototype<>);
 
-    /// <summary>
-    /// Handler to apply additional configuration to subject registrations for this subject type.
-    /// </summary>
-    public PrototypeSubjectRegistrationSource.SubjectRegistrationHandler? OnRegisterSubject { get; init; }
-
     /// <inheritdoc/>
     protected override void Load(ContainerBuilder builder)
     {
-        builder.RegisterSource(
-            new PrototypeSubjectRegistrationSource<TBaseSubject>() { OnRegisterSubject = OnRegisterSubject }
-        );
-
-        builder
-            .RegisterType<PrototypeRegistry<TBaseSubject>>()
-            .Named<PrototypeRegistry<TBaseSubject>>(PrototypeRegistry<TBaseSubject>.Factory.TRANSIENT_REGISTRY_NAME);
-        builder.RegisterType<PrototypeRegistry<TBaseSubject>.Factory>().AsSelf();
-
-        // singleton-ish default instances for registries and compiled catalogs
-        builder.Register(c => c.Resolve<PrototypeRegistry<TBaseSubject>.Factory>().Create()).AsSelf().DesignInstance();
-        builder.Register(c => c.Resolve<PrototypeRegistry<TBaseSubject>>().Compile()).AsSelf().InstancePerSimulation();
-
-        builder.RegisterType<PrototypeResolver<TBaseSubject>>().AsSelf();
+        // the prototype implementation
         builder
             .RegisterGeneric(PrototypeImpl)
-            .Keyed(typeof(TBaseSubject), typeof(IPrototype<>))
+            .Keyed(ImplementationKey, typeof(IPrototype<>))
             .PropertiesParameterized(InjectableProps)
             .InstancePerDependency();
 
-        // blueprints
-        builder.RegisterHook<OnCreateInstance>();
-        builder.RegisterHook<OnBeforeCreateInstance>();
+        // the registry
+        builder
+            .RegisterType<PrototypeRegistry<TBaseSubject>>()
+            .As<IPrototypeRegistry<TBaseSubject>>()
+            .Keyed<IPrototypeRegistry<TBaseSubject>>(ImplementationKey)
+            .Keyed<IPrototypeRegistry>(Tag)
+            .WithParameter(
+                new ResolvedParameter(
+                    (pi, ctx) => pi.ParameterType.IsAssignableTo(typeof(PrototypeResolver<TBaseSubject>)),
+                    (pi, ctx) => new PrototypeResolver<TBaseSubject>(ctx, ImplementationKey)
+                )
+            )
+            .InstancePerDesign();
+
+        // blueprint catalog
+        builder
+            .Register((ctx) => ctx.ResolveKeyed<IPrototypeRegistry<TBaseSubject>>(ImplementationKey).Compile())
+            .As<IBlueprintCatalog<TBaseSubject>>()
+            .Keyed<IBlueprintCatalog>(Tag)
+            .InstancePerSimulation();
     }
 }

@@ -4,24 +4,24 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using Autofac.Features.AttributeFilters;
 using Microsoft.Extensions.Logging;
 using SimLynx.Design.Prototyping.Blueprints;
 
 namespace SimLynx.Design.Prototyping;
 
 /// <summary>
-/// Registry of prototypes.
+///     Registry of prototypes.
 /// </summary>
 /// <typeparam name="TBaseSubject">The base type of the subject for which this registry is storing prototypes.</typeparam>
 public partial class PrototypeRegistry<TBaseSubject>(
     PrototypeResolver<TBaseSubject> resolver,
+    Symbol tag,
     ILogger<PrototypeRegistry<TBaseSubject>> logger
-) : IReadOnlyDictionary<Symbol, IPrototype<TBaseSubject>>
+) : IPrototypeRegistry<TBaseSubject>
     where TBaseSubject : class, IPrototypeSubject
 {
     /// <summary>
-    /// Delegate for handling events related to prototypes in this registry.
+    ///     Delegate for handling events related to prototypes in this registry.
     /// </summary>
     /// <param name="prototype">The prototype associated with the event.</param>
     public delegate void PrototypeEventHandler(IPrototype<TBaseSubject> prototype);
@@ -33,8 +33,11 @@ public partial class PrototypeRegistry<TBaseSubject>(
 
     private readonly Dictionary<Symbol, IPrototype<TBaseSubject>> _prototypes = [];
 
+    /// <inheritdoc/>
+    public Symbol Tag { get; } = tag;
+
     /// <summary>
-    /// Gets the prototype for the given prototype <paramref name="key"/>, throwing an exception if no such prototype exists.
+    ///     Gets the prototype for the given prototype <paramref name="key"/>, throwing an exception if no such prototype exists.
     /// </summary>
     /// <param name="key">The ID of the relevant prototype.</param>
     /// <returns>The prototype associated with the given ID, or <c>null</c> if no such prototype exists.</returns>
@@ -63,7 +66,7 @@ public partial class PrototypeRegistry<TBaseSubject>(
     }
 
     /// <summary>
-    /// Tries to get the prototype for the given prototype <paramref name="id"/>.
+    ///     Tries to get the prototype for the given prototype <paramref name="id"/>.
     /// </summary>
     /// <param name="id">The ID of the relevant prototype.</param>
     /// <param name="prototype">The prototype associated with the given ID, if found.</param>
@@ -87,16 +90,16 @@ public partial class PrototypeRegistry<TBaseSubject>(
     }
 
     /// <summary>
-    /// Requests a prototype for further configuration, creating it if it does not already exist.
+    ///     Requests a prototype for further configuration, creating it if it does not already exist.
     /// </summary>
     /// <remarks>
-    /// If the prototype <em>does not</em> exist, it is created with <typeparamref name="TSubject"/> as its subject type, and
-    /// <paramref name="isAbstract"/> and the prototype registered as <paramref name="baseId"/> are applied to the new
-    /// prototype, if provided.
-    /// <br/>
-    /// If the prototype <em>does</em> exist, it is returned for further configuration provided its subject type is
-    /// assignable to <typeparamref name="TSubject"/>. In this case, <paramref name="isAbstract"/> and
-    /// <paramref name="baseId"/> are invalid and will cause an exception to be thrown if provided.
+    ///     If the prototype <em>does not</em> exist, it is created with <typeparamref name="TSubject"/> as its
+    ///     subject type, and <paramref name="isAbstract"/> and the prototype registered as <paramref name="baseId"/>
+    ///     are applied to the new prototype, if provided.
+    ///     <br/>
+    ///     If the prototype <em>does</em> exist, it is returned for further configuration provided its subject type is
+    ///     assignable to <typeparamref name="TSubject"/>. In this case, <paramref name="isAbstract"/> and
+    ///     <paramref name="baseId"/> are invalid and will cause an exception to be thrown if provided.
     /// </remarks>
     /// <param name="id">ID of the prototype to configure.</param>
     /// <param name="isAbstract">Indicates whether the prototype should be abstract.</param>
@@ -175,7 +178,7 @@ public partial class PrototypeRegistry<TBaseSubject>(
     }
 
     /// <summary>
-    /// Clears this registry of all prototypes.
+    ///     Clears this registry of all prototypes.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public void Clear()
@@ -184,38 +187,16 @@ public partial class PrototypeRegistry<TBaseSubject>(
     }
 
     /// <summary>
-    /// Compiles all prototypes in this registry into a <see cref="BlueprintCatalog{TBaseSubject}"/>.
+    ///     Compiles all prototypes in this registry into a <see cref="BlueprintCatalog{TBaseSubject}"/>.
     /// </summary>
     /// <returns>The catalog of compiled blueprints.</returns>
-    public BlueprintCatalog<TBaseSubject> Compile()
+    public IBlueprintCatalog<TBaseSubject> Compile()
     {
         return new BlueprintCatalog<TBaseSubject>(Values.Where(p => !p.IsAbstract).Select(p => p.Compile()));
     }
 
     /// <summary>
-    /// Factory for creating <see cref="PrototypeRegistry{TBaseSubject}"/> instances.
-    /// </summary>
-    /// <param name="logger">Logger to use for logging within the registry.</param>
-    /// <param name="factoryFunc">The DI-provided injected factory function.</param>
-    public class Factory(
-        [KeyFilter(Factory.TRANSIENT_REGISTRY_NAME)] Func<PrototypeResolver<TBaseSubject>> factoryFunc,
-        ILogger<PrototypeRegistry<TBaseSubject>> logger
-    )
-    {
-        /// <summary>
-        /// Registration name for transient prototype registries, which can be used to create more registries of the same subject type.
-        /// </summary>
-        public const string TRANSIENT_REGISTRY_NAME = "new";
-
-        /// <summary>
-        /// Creates a new <see cref="PrototypeRegistry{TBaseSubject}"/> using the provided factory function.
-        /// </summary>
-        /// <returns>The newly created <see cref="PrototypeRegistry{TBaseSubject}"/>.</returns>
-        public PrototypeRegistry<TBaseSubject> Create() => new(factoryFunc(), logger);
-    }
-
-    /// <summary>
-    /// <see cref="PrototypeRegistry{TBaseSubject}"/> log events.
+    ///     <see cref="PrototypeRegistry{TBaseSubject}"/> log events.
     /// </summary>
     public static partial class LogEvent
     {
@@ -232,10 +213,10 @@ public partial class PrototypeRegistry<TBaseSubject>(
         internal static partial void PrototypeAdded(
             ILogger logger,
             int registryId,
-            Symbol prototypeId,
+            Identifier prototypeId,
             Type subjectType,
             bool isAbstract,
-            Symbol? baseId
+            Identifier? baseId
         );
 
         internal static void PrototypeAdded(ILogger logger, int registryId, IPrototype prototype)

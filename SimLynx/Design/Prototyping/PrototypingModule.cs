@@ -1,36 +1,41 @@
 using Autofac;
 using SimLynx.Core;
+using SimLynx.Core.Hooks;
 using SimLynx.Design.Prototyping.Parameters;
 using SimLynx.Design.Prototyping.Properties;
 
 namespace SimLynx.Design.Prototyping;
 
 /// <summary>
-/// Module for registering the prototyping system with an Autofac container.
+///     Module for registering the prototyping system with an Autofac container.
 /// </summary>
 public sealed class PrototypingModule : Module
 {
     /// <inheritdoc/>
     protected override void Load(ContainerBuilder builder)
     {
-        builder.RegisterType<PrototypeConfigSlotCatalog>().AsSelf().DesignInstance();
         builder.RegisterType<PrototypeContext>().AsSelf().InstancePerDependency();
-        builder.RegisterGeneric(typeof(PrototypeResolver<>)).AsSelf().InstancePerDependency();
+        builder.RegisterType<PrototypeConfigSlotCatalog>().AsSelf().InstancePerDesign();
 
+        // builtin config types
         builder.RegisterPrototypeConfigSlot(
-            new(PropertyConfigSlot.SlotId, typeof(PropertyConfigSlot<>))
+            new(PrototypePropertiesConfig.SlotName, typeof(PrototypePropertiesConfig<>))
             {
-                ConfigTypes = [typeof(IPropertyConfig), typeof(IPropertyConfig<>)],
                 Priority = Priorities.High,
                 Eager = true,
             }
         );
+        builder.RegisterPrototypeConfigSlot(
+            new(BasePrototypeConfig.SlotName, typeof(BasePrototypeConfig<>)) { Priority = Priorities.VeryHigh }
+        );
 
         builder.RegisterPrototypeConfigSlot(
-            new(ParameterConfigSlot.SlotId, typeof(ParameterConfigSlot<>))
-            {
-                ConfigTypes = [typeof(IParameterConfig), typeof(IParameterConfig<>)],
-            }
+            new(ParametersPrototypeConfig.SlotName, typeof(ParametersPrototypeConfig)) { Priority = Priorities.Low }
         );
+
+        // hooks
+        builder.RegisterHook<OnPrototypeCreated>();
+        builder.RegisterHook<OnPrototypeInstanceCreating>();
+        builder.RegisterHook<OnPrototypeInstanceCreated>();
     }
 }
