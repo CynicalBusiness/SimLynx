@@ -17,7 +17,8 @@ public class ParameterPrototypeConfig(IPrototypeConfigSlot slot) : ValuePrototyp
             return false;
         }
 
-        builder.ConfigurePostCreate(config => config.AddParameters(paramProvider.Invoke()));
+        // parameters must be in place before the subject is resolved
+        builder.ConfigurePreCreate(config => config.AddParameters(paramProvider.Invoke()));
         return true;
     }
 }

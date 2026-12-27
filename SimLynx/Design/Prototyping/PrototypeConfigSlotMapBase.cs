@@ -50,23 +50,38 @@ public abstract class PrototypeConfigSlotMapBase<TSlot> : IReadOnlyDictionary<Id
     }
 
     /// <summary>
-    ///     Applies all slots' with configs to the given <paramref name="builder"/>. Returns <see langword="true"/> if
-    ///     any slot's config was applied.
+    ///     Applies the configs of all slots which have one to the given <paramref name="builder"/>, in
+    ///     <see cref="OrderForApply"/> order. Returns <see langword="true"/> if any slot's config was applied.
     /// </summary>
     /// <param name="builder">The blueprint builder to apply the slots' configs to.</param>
+    /// <param name="filter">Optional filter; only slots for which it returns <see langword="true"/> are applied.</param>
     /// <returns><see langword="true"/> if any slot's config was applied; otherwise, <see langword="false"/>.</returns>
-    public bool ApplyAllConfigured(IBlueprintBuilder builder)
+    public bool ApplyAllConfigured(IBlueprintBuilder builder, Func<TSlot, bool>? filter = null)
     {
         ArgumentNullException.ThrowIfNull(builder, nameof(builder));
 
         var didApplyAny = false;
-        foreach (var slot in ConfiguredSlots)
+        foreach (var slot in OrderForApply(ConfiguredSlots))
         {
-            didApplyAny |= slot.Config.Apply(builder);
+            if (filter is null || filter(slot))
+            {
+                didApplyAny |= slot.Config.Apply(builder);
+            }
         }
 
         return didApplyAny;
     }
+
+    /// <summary>
+    ///     Orders the given <paramref name="slots"/> for application to a blueprint builder.
+    /// </summary>
+    /// <remarks>
+    ///     Defaults to slot creation order. Implementations with a meaningful order (such as catalog priority) should
+    ///     override this so that application order does not depend on which slots happened to be accessed first.
+    /// </remarks>
+    /// <param name="slots">The slots to order.</param>
+    /// <returns>The slots in the order they should be applied.</returns>
+    protected virtual IEnumerable<TSlot> OrderForApply(IEnumerable<TSlot> slots) => slots;
 
     /// <inheritdoc/>
     public IEnumerator<KeyValuePair<Identifier, TSlot>> GetEnumerator()

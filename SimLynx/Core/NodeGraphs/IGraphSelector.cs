@@ -12,5 +12,5 @@ public interface IGraphSelector
     /// </summary>
     /// <param name="origin">The address of the node from which selection starts.</param>
     /// <returns>An enumeration of addresses of the selected nodes.</returns>
-    public IEnumerable<IGraphAddress> Select(IGraphAddress origin);
+    public IEnumerable<GraphAddress> Select(GraphAddress origin);
 }

@@ -1,3 +1,4 @@
+using Autofac;
 using SimLynx.Core.Collections;
 
 namespace SimLynx.Design.Prototyping.Blueprints;
@@ -11,6 +12,16 @@ public interface IBlueprintBuilder
     ///     Base context for the blueprint.
     /// </summary>
     public ITypedDictionary<IBlueprintContext> Context { get; }
+
+    /// <summary>
+    ///     The container of the compilation this builder is part of.
+    /// </summary>
+    /// <remarks>
+    ///     This container is only valid for the duration of the compilation: configs may use it while applying (e.g.
+    ///     to create compile-time values), but must <em>not</em> capture it in handlers or other compiled state.
+    ///     Handlers should use <see cref="IBlueprintInstanceConfig.Container"/> instead.
+    /// </remarks>
+    public IComponentContext Container { get; }
 
     /// <summary>
     ///     Configures a handler to invoke before creating an instance of the subject.

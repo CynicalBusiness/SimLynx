@@ -2,7 +2,7 @@ using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
-using System.Threading;
+using System.Linq;
 using Autofac;
 using Autofac.Core;
 using SimLynx.Design.Prototyping.Blueprints;
@@ -19,9 +19,13 @@ public static class PrototypePropertyConfig
     /// </summary>
     /// <typeparam name="TSubject">The type of the subject containing the property.</typeparam>
     /// <param name="slot">The property slot for the prototype property.</param>
+    /// <param name="container">The Autofac container used to resolve dependencies of the property config.</param>
     /// <returns>A new property config for the given slot.</returns>
-    /// <exception cref="ArgumentException"></exception>
-    public static IPrototypePropertyConfig<TSubject> Create<TSubject>(PrototypePropertySlot<TSubject> slot)
+    /// <exception cref="ArgumentException">If the slot's member is not a configurable member of the subject.</exception>
+    public static IPrototypePropertyConfig<TSubject> Create<TSubject>(
+        PrototypePropertySlot<TSubject> slot,
+        IComponentContext container
+    )
     {
         var (isConfigurable, declaringType, valueType) = slot.Member switch
         {
@@ -46,7 +50,7 @@ public static class PrototypePropertyConfig
         }
 
         var configType = typeof(PrototypePropertyConfig<,>).MakeGenericType(typeof(TSubject), valueType);
-        return (IPrototypePropertyConfig<TSubject>)Activator.CreateInstance(configType, slot)!;
+        return (IPrototypePropertyConfig<TSubject>)Activator.CreateInstance(configType, slot, container)!;
     }
 }
 
@@ -81,78 +85,108 @@ public class PrototypePropertyConfig<TSubject, TValue>
     public Type SubjectType => typeof(TSubject);
 
     /// <inheritdoc/>
+    public override bool Apply(IBlueprintBuilder builder)
+    {
+        return builder is IBlueprintBuilder<TSubject> typedBuilder && Apply(typedBuilder);
+    }
+
+    /// <inheritdoc/>
     public virtual bool Apply(IBlueprintBuilder<TSubject> builder)
     {
-        var contextParamExpr = Expression.Parameter(typeof(TSubject), "context");
-        Lazy<AccessExpressions> exprs = new(() => GetAccessExpressions(contextParamExpr));
-        Lazy<IValuePrototypeConfig<TValue>.Provider> readValueFunc = new(() =>
-            Expression.Lambda<IValuePrototypeConfig<TValue>.Provider>(exprs.Value.Read, contextParamExpr).Compile()
-        );
-        Lazy<IValuePrototypeConfig<TValue>.Configuration> writeValueFunc = new(() =>
+        // snapshot all state up front; handlers must not read this config after compilation
+        var hasValueFactory = ValueFactory is not null;
+        var hasConfigurations = HasConfigurations || PostConfigurations.Count > 0;
+        var hasProperties = propertiesSlot.HasConfig;
+
+        if (Member.IsRequired && !hasValueFactory)
         {
-            var valueParamExpr = Expression.Parameter(typeof(TValue), "value");
-            return Expression
-                .Lambda<IValuePrototypeConfig<TValue>.Configuration>(
-                    Expression.Assign(exprs.Value.Write, valueParamExpr),
-                    valueParamExpr,
-                    contextParamExpr
-                )
-                .Compile();
-        });
+            // required properties *must* explicitly provide a value; without one, nothing is applied and subject
+            // creation fails as it would without a prototype (see also Validate)
+            return false;
+        }
 
         if (Member is PropertyInfo property && property.IsNativeRequired)
         {
-            // Autofac tries to handle "native required" properties, so we inject the default
-            // so Autofac doesn't complain about that property (since we're handling it)
-            builder.Parameters.Add(new NamedPropertyParameter(property.Name, default!));
-        }
-
-        if (Member.IsRequired)
-        {
-            // required properties *must* explicitly provide a value
-
-            if (!this.TryCreateProvider(out var factory))
-            {
-                return false;
-            }
-
-            builder.ConfigureAfterCreate((context, subject) => factory(context));
-        }
-        else
-        {
-            // for non-required properties, we only step on the existing value if one is explicitly provided by the config
-            var valueFactory = ValueFactory ?? readValueFunc.Value;
-
-            var configsFunc = CombineConfigurations();
-            builder.ConfigureAfterCreate((context, subject) => configsFunc(valueFactory(subject)));
-        }
-
-        if (propertiesSlot.HasConfig)
-        {
-            // we "cheat" the blueprint a little here by pre-making the instance and just ignoring the "new instance" the blueprint would normally create
-            // the AL lets us lazily push the value during our own blueprint's creation time
-
-            var valueStorage = new AsyncLocal<TValue>();
-            var propertiesBuilder = new Blueprint<TValue>.Draft(
-                this.Prototype!,
-                (blueprint, config) => valueStorage.Value!
+            // Autofac tries to handle "native required" properties, so we inject the default so Autofac doesn't
+            // complain about that property (since we're setting it after creation)
+            builder.ConfigurePreCreate(config =>
+                config.AddParameters(new NamedPropertyParameter(property.Name, default(TValue)!))
             );
+        }
 
-            propertiesSlot.Config.Apply(propertiesBuilder);
-            var propertiesBlueprint = propertiesBuilder.Build();
+        if (!hasValueFactory && !hasConfigurations && !hasProperties)
+        {
+            return false;
+        }
 
-            builder.ConfigureAfterCreate(
-                (context, subject) =>
+        var read = CompileRead();
+        var write = CompileWrite();
+
+        if (hasConfigurations)
+        {
+            // the combined configuration round-trips the value through the member (see GetAccessExpressions), so
+            // invoking it with the subject as context also writes the final value to the subject
+            var valueFactory = ValueFactory ?? (context => read(context));
+            var configure = CombineConfigurations();
+            builder.ConfigurePostCreate((config, subject) => configure(valueFactory(subject), subject));
+        }
+        else if (ValueFactory is { } valueFactory)
+        {
+            builder.ConfigurePostCreate((config, subject) => write(valueFactory(subject), subject));
+        }
+
+        if (hasProperties)
+        {
+            // nested property configs are applied to the (existing) member value after it has been set, by running
+            // the nested configs' post-create handlers against it. No nested instance is created.
+            var nestedDraft = new Blueprint<TValue>.Draft(
+                this.Prototype!,
+                builder.Container,
+                _ => throw new InvalidOperationException("Nested property blueprints do not create instances.")
+            );
+            propertiesSlot.Config.Apply(nestedDraft);
+            var nestedHandlers = nestedDraft.PostCreateHandlers.ToArray();
+
+            builder.ConfigurePostCreate(
+                (config, subject) =>
                 {
-                    valueStorage.Value = readValueFunc.Value.Invoke(subject);
-
-                    var newValue = propertiesBlueprint.CreateInstance(context.Container);
-                    writeValueFunc.Value.Invoke(newValue, subject);
+                    var value = read(subject);
+                    foreach (var handler in nestedHandlers)
+                    {
+                        handler(config, value);
+                    }
+                    write(value, subject); // write back for value types
                 }
             );
         }
 
         return true;
+    }
+
+    private IValuePrototypeConfig<TValue>.Provider CompileRead()
+    {
+        var contextParamExpr = Expression.Parameter(typeof(object), "context");
+        var exprs = GetAccessExpressions(contextParamExpr);
+        return Expression
+            .Lambda<IValuePrototypeConfig<TValue>.Provider>(
+                Expression.Block(exprs.Variables, [.. exprs.Init, exprs.Read]),
+                contextParamExpr
+            )
+            .Compile();
+    }
+
+    private IValuePrototypeConfig<TValue>.Configuration CompileWrite()
+    {
+        var valueParamExpr = Expression.Parameter(typeof(TValue), "value");
+        var contextParamExpr = Expression.Parameter(typeof(object), "context");
+        var exprs = GetAccessExpressions(contextParamExpr);
+        return Expression
+            .Lambda<IValuePrototypeConfig<TValue>.Configuration>(
+                Expression.Block(exprs.Variables, [.. exprs.Init, Expression.Assign(exprs.Write, valueParamExpr)]),
+                valueParamExpr,
+                contextParamExpr
+            )
+            .Compile();
     }
 
     /// <inheritdoc/>
@@ -165,6 +199,33 @@ public class PrototypePropertyConfig<TSubject, TValue>
             throw new InvalidOperationException(
                 $"Property '{Member.Name}' of type '{typeof(TSubject).FullName}' is required and must be configured."
             );
+        }
+
+        if (propertiesSlot.HasConfig)
+        {
+            propertiesSlot.Config.Validate();
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Also clears the nested <see cref="Properties"/> configs, if any.</remarks>
+    public override void Clear()
+    {
+        base.Clear();
+        if (propertiesSlot.HasConfig)
+        {
+            propertiesSlot.Config.Clear();
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Also copies the nested <see cref="Properties"/> configs, if any.</remarks>
+    public override void CopyTo(IPrototypeConfig other)
+    {
+        base.CopyTo(other);
+        if (propertiesSlot.HasConfig && other is IPrototypePropertyConfig otherProperty)
+        {
+            propertiesSlot.Config.CopyTo(otherProperty.Properties);
         }
     }
 
@@ -184,9 +245,12 @@ public class PrototypePropertyConfig<TSubject, TValue>
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// For property configs, the <c>context</c> of value factories and configurations is always the subject instance
+    /// whose member is being configured; the member is read from and written to it.
+    /// </remarks>
     protected override AccessExpressions GetAccessExpressions(ParameterExpression contextExpr)
     {
-        // TODO this currently just assumes the context object will be the subject.
         var subjectExpr = Expression.Variable(typeof(TSubject), "subject");
         var assignSubjectExpr = Expression.Assign(subjectExpr, Expression.Convert(contextExpr, typeof(TSubject)));
         var accessExpr = Member switch
@@ -200,9 +264,9 @@ public class PrototypePropertyConfig<TSubject, TValue>
     }
 
     internal class PropertiesSlot(IPrototypeConfig parent, IComponentContext container)
-        : PrototypeConfigSlotBase<PrototypePropertiesConfig<TValue>>.FromContainer(
-            PrototypePropertiesConfig.SlotName,
-            parent,
-            container
-        ) { }
+        : PrototypeConfigSlotBase<PrototypePropertiesConfig<TValue>>(PrototypePropertiesConfig.SlotName, parent)
+    {
+        protected override PrototypePropertiesConfig<TValue> CreateConfig() =>
+            new(this, container.Resolve<IMetaType<TValue>>(), container);
+    }
 }

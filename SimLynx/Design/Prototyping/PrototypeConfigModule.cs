@@ -12,11 +12,18 @@ public class PrototypeConfigModule(PrototypeConfigSlotCatalog.Definition options
     {
         builder.RegisterInstance(options).AsSelf();
 
-        // only register the actual type def; lookup by config type is the catalog's responsibility
-        builder
-            .RegisterGeneric(options.ConfigType)
-            .Keyed(options.Name, options.ConfigType)
-            .Keyed(options.Name, typeof(IPrototypeConfig<>))
-            .InstancePerDependency();
+        // only register the config type itself, keyed by slot name; lookup and closing of generic config types for a
+        // subject is the catalog's responsibility
+        if (options.ConfigType.IsGenericTypeDefinition)
+        {
+            builder
+                .RegisterGeneric(options.ConfigType)
+                .Keyed(options.Name, options.ConfigType)
+                .InstancePerDependency();
+        }
+        else
+        {
+            builder.RegisterType(options.ConfigType).Keyed(options.Name, options.ConfigType).InstancePerDependency();
+        }
     }
 }

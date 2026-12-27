@@ -13,11 +13,24 @@ namespace SimLynx.Design.Prototyping.Blueprints;
 ///     otherwise build a(n) <typeparamref name="TSubject"/> instance.
 /// </summary>
 /// <typeparam name="TSubject">The type of the subject.</typeparam>
+/// <remarks>
+///     All state from the compile options is snapshotted on construction; the options object itself is not retained.
+/// </remarks>
 /// <param name="options">Options for compiling the blueprint.</param>
 public class Blueprint<TSubject>(IBlueprintCompileOptions<TSubject> options) : IBlueprint<TSubject>
 {
     private readonly BlueprintConfigAction[] preCreateHandlers = [.. options.PreCreateHandlers];
     private readonly BlueprintSubjectAction<TSubject>[] postCreateHandlers = [.. options.PostCreateHandlers];
+    private readonly BlueprintSubjectFactory<TSubject> subjectFactory = options.SubjectFactory;
+    private readonly TypedDictionary<IBlueprintContext>.Readonly context = new TypedDictionary<IBlueprintContext>(
+        options.Context
+    ).AsReadOnly();
+
+    /// <summary>
+    ///     The compiled (compile-time) context of this blueprint, which is merged into each instance's context before
+    ///     any handlers run.
+    /// </summary>
+    public IReadOnlyTypedDictionary<IBlueprintContext> Context => context;
 
     /// <inheritdoc/>
     public IPrototype Prototype { get; } = options.Prototype;
@@ -26,7 +39,7 @@ public class Blueprint<TSubject>(IBlueprintCompileOptions<TSubject> options) : I
     public TSubject CreateInstance(IBlueprintCreateOptions<TSubject> instanceOptions)
     {
         var config = new InstanceConfig(Prototype, instanceOptions.Container);
-        config.Context.Merge(options.Context);
+        config.Context.Merge(context);
         config.Context.Merge(instanceOptions.Context);
         config.AddParameters(CovariantTypedParameter.From(Prototype, typeof(IPrototype)));
 
@@ -40,7 +53,7 @@ public class Blueprint<TSubject>(IBlueprintCompileOptions<TSubject> options) : I
             onBeforeCreateHook.InvokeSync(new(this, config));
         }
 
-        var instance = options.SubjectFactory.Invoke(config);
+        var instance = subjectFactory.Invoke(config);
 
         foreach (var handler in postCreateHandlers.Concat(instanceOptions.PostCreateHandlers))
         {
@@ -78,8 +91,14 @@ public class Blueprint<TSubject>(IBlueprintCompileOptions<TSubject> options) : I
     /// <summary>
     ///     Builder used by configs to construct a blueprint for a given subject type.
     /// </summary>
-    public class Draft(IPrototype prototype, BlueprintSubjectFactory<TSubject> subjectFactory)
-        : IBlueprintDraft<TSubject>,
+    /// <param name="prototype">The prototype associated with the blueprint.</param>
+    /// <param name="container">The container of the compilation; see <see cref="IBlueprintBuilder.Container"/>.</param>
+    /// <param name="subjectFactory">The factory used to create the subject for each instance.</param>
+    public class Draft(
+        IPrototype prototype,
+        IComponentContext container,
+        BlueprintSubjectFactory<TSubject> subjectFactory
+    ) : IBlueprintDraft<TSubject>,
             ICloneable<Draft>
     {
         /// <summary>
@@ -88,12 +107,14 @@ public class Blueprint<TSubject>(IBlueprintCompileOptions<TSubject> options) : I
         /// </summary>
         /// <typeparam name="T">The type the subject is registered to the container as.</typeparam>
         /// <param name="prototype">The prototype associated with the blueprint.</param>
+        /// <param name="container">The container of the compilation.</param>
         /// <returns>A new <see cref="Draft"/> instance.</returns>
-        public static Draft FromContainer<T>(IPrototype<TSubject> prototype)
+        public static Draft FromContainer<T>(IPrototype<TSubject> prototype, IComponentContext container)
             where T : notnull, TSubject
         {
             return new Draft(
                 prototype,
+                container,
                 (config) =>
                 {
                     var parameters = config.Parameters.Reverse(); // Autofac uses first-match, we want last-match to override
@@ -107,6 +128,9 @@ public class Blueprint<TSubject>(IBlueprintCompileOptions<TSubject> options) : I
 
         /// <inheritdoc/>
         public IPrototype Prototype { get; } = prototype;
+
+        /// <inheritdoc/>
+        public IComponentContext Container { get; } = container;
 
         /// <inheritdoc/>
         public Type SubjectType => typeof(TSubject);
@@ -155,7 +179,7 @@ public class Blueprint<TSubject>(IBlueprintCompileOptions<TSubject> options) : I
         /// <inheritdoc/>
         public Draft Clone()
         {
-            return new(Prototype, SubjectFactory) { Options = this };
+            return new(Prototype, Container, SubjectFactory) { Options = this };
         }
 
         object ICloneable.Clone() => Clone();

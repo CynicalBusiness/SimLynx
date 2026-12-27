@@ -36,16 +36,17 @@ public interface IPrototype : IPrototypeConfigSlot<IPrototypeConfigMap>
     /// <summary>
     ///     Compiles this prototype into a stable, immutable blueprint for creating instances of its subject.
     /// </summary>
+    /// <param name="request">The compilation request, providing the compilation's container and initial context.</param>
     /// <returns>A compiled blueprint for this prototype.</returns>
-    public IBlueprint Compile();
+    public IBlueprint Compile(BlueprintCompileRequest request);
 }
 
 /// <inheritdoc cref="IPrototype"/>
 /// <typeparam name="TSubject">The type of object this prototype prototypes.</typeparam>
 public interface IPrototype<out TSubject> : IPrototype
 {
-    /// <inheritdoc cref="IPrototype.Compile()"/>
-    public new IBlueprint<TSubject> Compile();
+    /// <inheritdoc cref="IPrototype.Compile(BlueprintCompileRequest)"/>
+    public new IBlueprint<TSubject> Compile(BlueprintCompileRequest request);
 
-    IBlueprint IPrototype.Compile() => Compile();
+    IBlueprint IPrototype.Compile(BlueprintCompileRequest request) => Compile(request);
 }

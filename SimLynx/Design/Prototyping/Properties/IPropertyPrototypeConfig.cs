@@ -6,6 +6,10 @@ namespace SimLynx.Design.Prototyping.Properties;
 /// <summary>
 /// Prototype config for a class property.
 /// </summary>
+/// <remarks>
+/// The <c>context</c> argument passed to the value factory and configurations of a property config is the subject
+/// instance being configured.
+/// </remarks>
 public interface IPrototypePropertyConfig
     : IValuePrototypeConfig,
         IPrototypeConfigMap<IPrototypeConfigSlot<IPrototypePropertyConfig>>
@@ -27,6 +31,12 @@ public interface IPrototypePropertyConfig
     IPrototypeConfigSlot<IPrototypePropertyConfig>? IPrototypeConfigMap<
         IPrototypeConfigSlot<IPrototypePropertyConfig>
     >.this[Identifier name] => Properties[name];
+
+    IEnumerable<IPrototypeConfigSlot> IPrototypeConfigMap.CurrentSlots => Properties.CurrentSlots;
+
+    IEnumerable<IPrototypeConfigSlot<IPrototypePropertyConfig>> IPrototypeConfigMap<
+        IPrototypeConfigSlot<IPrototypePropertyConfig>
+    >.CurrentSlots => Properties.CurrentSlots;
 }
 
 /// <summary>
@@ -62,4 +72,14 @@ public interface IPrototypePropertyConfig<in TSubject, TValue>
     IPrototypeConfigSlot<IPrototypePropertyConfig<TValue>>? IPrototypeConfigMap<
         IPrototypeConfigSlot<IPrototypePropertyConfig<TValue>>
     >.this[Identifier name] => Properties[name];
+
+    IEnumerable<IPrototypeConfigSlot> IPrototypeConfigMap.CurrentSlots => Properties.CurrentSlots;
+
+    IEnumerable<IPrototypeConfigSlot<IPrototypePropertyConfig>> IPrototypeConfigMap<
+        IPrototypeConfigSlot<IPrototypePropertyConfig>
+    >.CurrentSlots => Properties.CurrentSlots;
+
+    IEnumerable<IPrototypeConfigSlot<IPrototypePropertyConfig<TValue>>> IPrototypeConfigMap<
+        IPrototypeConfigSlot<IPrototypePropertyConfig<TValue>>
+    >.CurrentSlots => Properties.CurrentSlots;
 }

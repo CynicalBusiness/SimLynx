@@ -1,6 +1,7 @@
 using Autofac;
 using SimLynx.Core;
 using SimLynx.Core.Hooks;
+using SimLynx.Design.Prototyping.Contexts;
 using SimLynx.Design.Prototyping.Parameters;
 using SimLynx.Design.Prototyping.Properties;
 
@@ -14,7 +15,6 @@ public sealed class PrototypingModule : Module
     /// <inheritdoc/>
     protected override void Load(ContainerBuilder builder)
     {
-        builder.RegisterType<PrototypeContext>().AsSelf().InstancePerDependency();
         builder.RegisterType<PrototypeConfigSlotCatalog>().AsSelf().InstancePerDesign();
 
         // builtin config types
@@ -31,6 +31,12 @@ public sealed class PrototypingModule : Module
 
         builder.RegisterPrototypeConfigSlot(
             new(ParametersPrototypeConfig.SlotName, typeof(ParametersPrototypeConfig)) { Priority = Priorities.Low }
+        );
+        builder.RegisterPrototypeConfigSlot(
+            new(ContextsPrototypeConfig.SlotName, typeof(ContextsPrototypeConfig))
+            {
+                Priority = ContextsPrototypeConfig.SlotPriority,
+            }
         );
 
         // hooks

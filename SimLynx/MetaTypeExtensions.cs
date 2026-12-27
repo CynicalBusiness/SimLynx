@@ -15,12 +15,14 @@ public static class MetaTypeExtensions
     /// <summary>
     /// A tag used to cache the properties on a meta-type.
     /// </summary>
-    public static readonly Symbol PropertiesTag = Symbol.For(nameof(get_Properties));
+    public static readonly TypeId<ImmutableArray<PropertyInfo>> PropertiesTag = new(Symbol.For(nameof(get_Properties)));
 
     /// <summary>
     /// A tag used to cache the properties on a meta-type, keyed by property name.
     /// </summary>
-    public static readonly Symbol PropertiesByNameTag = Symbol.For(nameof(get_PropertiesByName));
+    public static readonly TypeId<IReadOnlyDictionary<string, PropertyInfo>> PropertiesByNameTag = new(
+        Symbol.For(nameof(get_PropertiesByName))
+    );
 
     extension(IMetaType @this)
     {

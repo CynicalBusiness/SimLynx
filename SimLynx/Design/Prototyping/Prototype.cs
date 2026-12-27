@@ -10,9 +10,16 @@ namespace SimLynx.Design.Prototyping;
 ///     Contains default implementations and helpers suitable for most prototypes.
 /// </remarks>
 /// <param name="name">The name of the prototype.</param>
-/// <param name="parent">The parent config of this prototype.</param>
+/// <param name="parent">
+///     The parent config of this prototype, if it is nested in another config (such as a context prototype); top-level
+///     prototypes have no parent.
+/// </param>
 /// <param name="configCatalog">The catalog of config slots to use for this prototype.</param>
-public class Prototype<TSubject>(Identifier name, IPrototypeConfig? parent, PrototypeConfigSlotCatalog configCatalog)
+public class Prototype<TSubject>(
+    Identifier name,
+    PrototypeConfigSlotCatalog configCatalog,
+    IPrototypeConfig? parent = null
+)
     : PrototypeConfigSlotBase<SubjectPrototypeConfig<TSubject>>(name, parent),
         IPrototype<TSubject>
     where TSubject : class, IPrototypeSubject
@@ -42,9 +49,12 @@ public class Prototype<TSubject>(Identifier name, IPrototypeConfig? parent, Prot
     IPrototypeConfigMap IPrototypeConfigSlot<IPrototypeConfigMap>.Config => Config;
 
     /// <inheritdoc/>
-    public IBlueprint<TSubject> Compile()
+    public IBlueprint<TSubject> Compile(BlueprintCompileRequest request)
     {
-        var builder = Blueprint<TSubject>.Draft.FromContainer<TSubject>(this);
+        ArgumentNullException.ThrowIfNull(request, nameof(request));
+
+        var builder = Blueprint<TSubject>.Draft.FromContainer<TSubject>(this, request.Container);
+        builder.Context.Merge(request.Context);
         Config.Apply(builder);
         return builder.Build();
     }

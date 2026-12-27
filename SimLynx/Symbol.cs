@@ -214,7 +214,7 @@ public readonly struct Symbol : IEquatable<Symbol>
                 return Entry.Empty;
             }
 
-            return _named.GetOrAdd(name, _ => Add(new() { Description = name }));
+            return _named.GetOrAdd(name, _ => Add(new() { Description = name, IsNamed = true }));
         }
 
         private static Entry Add(Entry entry)

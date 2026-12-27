@@ -114,6 +114,22 @@ Component resolution should operate over the context tree rather than an arbitra
 `ComponentConfig`, its nested component prototype, and `ComponentConfigSlot.Configure(...)` remain unimplemented. The
 current component slot is therefore an API scaffold, not usable blueprint behavior.
 
+This integration is still written against the **pre-refactor** prototyping API, so
+`Simulation/ComponentModel/**` is temporarily excluded from the build (`SimLynx.csproj`), and
+`SimLynx.Features.World` does not build. See `Prototypes.md` for the current config/slot/slot-map model. To migrate:
+
+- `ComponentPrototype` / `EntityPrototype` constructors should take the new `Prototype<T>` arguments
+  `(Identifier name, PrototypeConfigSlotCatalog catalog, IPrototypeConfig? parent = null)`.
+- `ComponentConfigSlot<TSubject>` should become a catalog-registered map config (e.g. `ComponentsPrototypeConfig<>`)
+  whose slots hold `ComponentConfig`s. Catalog `Definition`s now take a config type rather than a slot type, and
+  `ConfigTypes` no longer exists.
+- `ComponentConfig` should take its slot in the constructor (`PrototypeConfigBase<TSubject>(slot)`); `IsEmpty` was
+  replaced by the slot's `HasConfig`.
+- Config names can no longer use `TypeKey(type, tag)` or `TypeKey.SEPARATOR`.
+- `ComponentDef` (a component "facet") should become a context type, configured through a context prototype (see
+  "Context prototypes" in `Prototypes.md`). It must then implement `IBlueprintContext` and `IPrototypeSubject`.
+- `InstanceState` / `InstanceStateInfo` should key by `TypeId<T>` instead of the removed named `TypeKey`.
+
 ## Component Member Declarations
 
 State and dependency members should be declared once, directly on the component. Their handle types are sufficient for

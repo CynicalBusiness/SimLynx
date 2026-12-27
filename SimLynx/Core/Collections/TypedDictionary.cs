@@ -33,13 +33,30 @@ public class TypedDictionary<TLimit>(int capacity) : ITypedDictionary<TLimit>
         BindingFlags.NonPublic | BindingFlags.Instance
     )!;
 
-    internal readonly Dictionary<Type, TLimit> _dictionary = [with(capacity)];
+    internal readonly Dictionary<Type, TLimit> _dictionary = new(capacity);
 
     /// <summary>
     /// Creates a new <see cref="TypedDictionary{T}"/> with the default comparer.
     /// </summary>
     public TypedDictionary()
         : this(capacity: 0) { }
+
+    /// <summary>
+    /// Creates a new <see cref="TypedDictionary{T}"/> containing a copy of the entries of <paramref name="source"/>.
+    /// </summary>
+    /// <remarks>
+    /// This is a shallow copy: the values themselves are not cloned. Unlike <see cref="Merge"/>, entries are copied
+    /// as-is, without merging into any existing values.
+    /// </remarks>
+    /// <param name="source">The dictionary to copy entries from.</param>
+    public TypedDictionary(IReadOnlyTypedDictionary<TLimit> source)
+        : this(capacity: source?.Count ?? throw new ArgumentNullException(nameof(source)))
+    {
+        foreach (var (key, value) in source)
+        {
+            this[key] = value;
+        }
+    }
 
     /// <inheritdoc/>
     public TLimit this[Type key]

@@ -8,6 +8,20 @@ namespace SimLynx.Core.Logging;
 /// </summary>
 public static class LoggingExtensions
 {
+    // FNV-1a; string.GetHashCode is randomized per process
+    private static int StableHash(string value)
+    {
+        unchecked
+        {
+            var hash = (int)2166136261;
+            foreach (var c in value)
+            {
+                hash = (hash ^ c) * 16777619;
+            }
+            return hash;
+        }
+    }
+
     extension(EventId)
     {
         /// <summary>
@@ -19,7 +33,7 @@ public static class LoggingExtensions
         public static EventId For(Type definingType, string eventName)
         {
             var name = $"{definingType}#{eventName}";
-            return new EventId(Symbol.For(name).Value, name); // `Symbol.For` keeps event IDs stable across runs.
+            return new EventId(StableHash(name), name); // deterministic, so event IDs are stable across runs
         }
 
         /// <inheritdoc cref="For(Type, string)"/>

@@ -16,8 +16,9 @@ public interface IPrototypeRegistry
     /// <summary>
     ///     Compiles this registry into a catalog of blueprints for each prototype within.
     /// </summary>
+    /// <param name="request">The compilation request applied to each prototype.</param>
     /// <returns>The catalog of blueprints compiled from this registry.</returns>
-    public IBlueprintCatalog Compile();
+    public IBlueprintCatalog Compile(BlueprintCompileRequest request);
 }
 
 /// <summary>
@@ -27,7 +28,7 @@ public interface IPrototypeRegistry
 public interface IPrototypeRegistry<TSubject> : IPrototypeRegistry, IReadOnlyDictionary<Symbol, IPrototype<TSubject>>
 {
     /// <inheritdoc cref="IPrototypeRegistry.Compile"/>
-    public new IBlueprintCatalog<TSubject> Compile();
+    public new IBlueprintCatalog<TSubject> Compile(BlueprintCompileRequest request);
 
-    IBlueprintCatalog IPrototypeRegistry.Compile() => Compile();
+    IBlueprintCatalog IPrototypeRegistry.Compile(BlueprintCompileRequest request) => Compile(request);
 }

@@ -1,6 +1,7 @@
 using System;
 using Autofac;
 using Autofac.Core;
+using Autofac.Features.ResolveAnything;
 using SimLynx.Design.Prototyping.Blueprints;
 using SimLynx.Simulation;
 
@@ -66,23 +67,43 @@ public class PrototypeModule<TBaseSubject> : Module
             .PropertiesParameterized(InjectableProps)
             .InstancePerDependency();
 
+        // concrete subject types, so blueprints can resolve subjects without explicit registrations
+        builder.RegisterSource(
+            new AnyConcreteTypeNotAlreadyRegisteredSource(type =>
+                type.IsClass && !type.IsAbstract && typeof(TBaseSubject).IsAssignableFrom(type)
+            )
+        );
+
         // the registry
         builder
             .RegisterType<PrototypeRegistry<TBaseSubject>>()
             .As<IPrototypeRegistry<TBaseSubject>>()
             .Keyed<IPrototypeRegistry<TBaseSubject>>(ImplementationKey)
             .Keyed<IPrototypeRegistry>(Tag)
+            .WithParameter(TypedParameter.From(Tag))
             .WithParameter(
                 new ResolvedParameter(
                     (pi, ctx) => pi.ParameterType.IsAssignableTo(typeof(PrototypeResolver<TBaseSubject>)),
-                    (pi, ctx) => new PrototypeResolver<TBaseSubject>(ctx, ImplementationKey)
+                    (pi, ctx) =>
+                        new PrototypeResolver<TBaseSubject>(
+                            ctx.Resolve<IComponentContext>(), // the lifetime scope; `ctx` itself must not be stored
+                            ImplementationKey
+                        )
                 )
             )
             .InstancePerDesign();
 
         // blueprint catalog
         builder
-            .Register((ctx) => ctx.ResolveKeyed<IPrototypeRegistry<TBaseSubject>>(ImplementationKey).Compile())
+            .Register(
+                (ctx) =>
+                {
+                    // compile with the resolving lifetime scope rather than the transient resolve context
+                    var scope = ctx.Resolve<ILifetimeScope>();
+                    return ctx.ResolveKeyed<IPrototypeRegistry<TBaseSubject>>(ImplementationKey)
+                        .Compile(new BlueprintCompileRequest(scope));
+                }
+            )
             .As<IBlueprintCatalog<TBaseSubject>>()
             .Keyed<IBlueprintCatalog>(Tag)
             .InstancePerSimulation();

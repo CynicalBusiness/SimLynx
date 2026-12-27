@@ -39,5 +39,5 @@ public static class MetaType
 internal class MetaType<T> : IMetaType<T>
 {
     public Type Type => typeof(T);
-    public ITypeDictionary<object> Metadata => new ContextDictionary<object>();
+    public MetadataStore Metadata { get; } = new();
 }

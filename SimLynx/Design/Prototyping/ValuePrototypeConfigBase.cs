@@ -91,10 +91,7 @@ public abstract class ValuePrototypeConfigBase<TValue>(IPrototypeConfigSlot slot
         var contextParamExpr = Expression.Parameter(typeof(object), "context");
         var exprs = GetAccessExpressions(contextParamExpr);
 
-        var blockExpr = Expression.Block(
-            Expression.Assign(exprs.Write, currentParamExpr),
-            GetConfigurationBlock(exprs, contextParamExpr)
-        );
+        var blockExpr = GetConfigurationBlock(exprs, currentParamExpr, contextParamExpr);
 
         return Expression
             .Lambda<IValuePrototypeConfig<TValue>.Configuration>(blockExpr, currentParamExpr, contextParamExpr)
@@ -189,15 +186,18 @@ public abstract class ValuePrototypeConfigBase<TValue>(IPrototypeConfigSlot slot
     /// </summary>
     /// <remarks>
     ///     The resulting enumeration will first contain any initialization expressions needed to set up the
-    ///     property/value being configured, followed an expression for each configuration (and post-configuration)
-    ///     that applies the expression from <see cref="GetConfigurationExpression"/>. The targeted property is
-    ///     round-tripped through each time to ensure any getter/setter logic runs.
+    ///     property/value being configured, then the assignment of <paramref name="currentExpr"/> as the initial
+    ///     value, followed by an expression for each configuration (and post-configuration) that applies the
+    ///     expression from <see cref="GetConfigurationExpression"/>. The targeted property is round-tripped through
+    ///     each time to ensure any getter/setter logic runs.
     /// </remarks>
     /// <param name="exprs">The access expressions for the value being configured.</param>
+    /// <param name="currentExpr">The expression representing the initial value.</param>
     /// <param name="contextExpr">The expression representing the configuration context.</param>
     /// <returns>An enumeration of expressions that apply the configurations.</returns>
     protected virtual IEnumerable<Expression> GetConfigurationExpressions(
         AccessExpressions exprs,
+        Expression currentExpr,
         ParameterExpression contextExpr
     )
     {
@@ -205,6 +205,8 @@ public abstract class ValuePrototypeConfigBase<TValue>(IPrototypeConfigSlot slot
         {
             yield return exp;
         }
+
+        yield return Expression.Assign(exprs.Write, currentExpr);
 
         foreach (var configuration in Configurations.Concat(PostConfigurations))
         {
@@ -225,11 +227,16 @@ public abstract class ValuePrototypeConfigBase<TValue>(IPrototypeConfigSlot slot
     ///     defined in <paramref name="exprs"/>.
     /// </remarks>
     /// <param name="exprs">The access expressions for the value being configured.</param>
+    /// <param name="currentExpr">The expression representing the initial value.</param>
     /// <param name="contextExpr">The expression representing the configuration context.</param>
     /// <returns>A block expression that applies the configurations.</returns>
-    protected virtual BlockExpression GetConfigurationBlock(AccessExpressions exprs, ParameterExpression contextExpr)
+    protected virtual BlockExpression GetConfigurationBlock(
+        AccessExpressions exprs,
+        Expression currentExpr,
+        ParameterExpression contextExpr
+    )
     {
-        return Expression.Block(exprs.Variables, GetConfigurationExpressions(exprs, contextExpr));
+        return Expression.Block(exprs.Variables, GetConfigurationExpressions(exprs, currentExpr, contextExpr));
     }
 
     /// <summary>

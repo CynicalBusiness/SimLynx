@@ -1,8 +1,11 @@
 using System;
 using Autofac;
 using Autofac.Core.Registration;
+using SimLynx.Core.Hooks;
 using SimLynx.Design;
 using SimLynx.Design.Prototyping;
+using SimLynx.Design.Prototyping.Blueprints;
+using SimLynx.Design.Prototyping.Parameters;
 using SimLynx.Design.Prototyping.Properties;
 using SimLynx.Testing;
 
@@ -24,30 +27,28 @@ public class Prototyping
         public void Dispose()
         {
             // wipe the registry between tests to avoid cross-test contamination
-            Container.Resolve<PrototypeRegistry<TestSubject>>().Clear();
+            GetRegistry(Container).Clear();
         }
 
         [Fact]
         public void PrototypeModule_RegistersRequiredServices()
         {
-            Assert.True(Container.TryResolve<PrototypeRegistry<TestSubject>>(out var registry));
-            registry.Configure<TestSubject>(Symbol.For("test"));
+            Assert.True(Container.TryResolve<IPrototypeRegistry<TestSubject>>(out var registry));
+            ((PrototypeRegistry<TestSubject>)registry).Configure<TestSubject>(Symbol.For("test"));
         }
 
         [Fact]
         public void PrototypeModule_ThrowsIfSubjectTypeIsNotRegistered()
         {
             Assert.Throws<ComponentNotRegisteredException>(() =>
-                Container
-                    .Resolve<PrototypeRegistry<UnusedTestSubject>>()
-                    .Configure<UnusedTestSubject>(Symbol.For("test"))
+                Container.Resolve<IPrototypeRegistry<UnusedTestSubject>>()
             );
         }
 
         [Fact]
         public void Registry_HandlesWriteOfInitProperties()
         {
-            var registry = Container.Resolve<PrototypeRegistry<TestSubject>>();
+            var registry = GetRegistry(Container);
 
             // valid: initial configuration allows setting
             var own = registry.Configure<TestSubject>(OwnPrototypeId, isAbstract: true);
@@ -79,7 +80,7 @@ public class Prototyping
         [Fact]
         public void Registry_SetsBasePrototype()
         {
-            var registry = Container.Resolve<PrototypeRegistry<TestSubject>>();
+            var registry = GetRegistry(Container);
 
             // valid: not specifying base and explicitly empty base sets null base
             var ownPrototype = registry.Configure<TestSubject>(OwnPrototypeId, baseId: new(Symbol.Empty));
@@ -98,52 +99,47 @@ public class Prototyping
         }
 
         [Fact]
-        public void Prototype_ProvidesPropertyConfigSlot()
+        public void Prototype_ProvidesBuiltinConfigSlots()
         {
-            var registry = Container.Resolve<PrototypeRegistry<TestSubject>>();
-            var prototype = registry.Configure<TestSubject>(OwnPrototypeId);
+            var prototype = GetPrototype<TestSubject>(Container, OwnPrototypeId);
 
-            // valid: can get slot by ID or type, all should be the same instance
-            var slotById = prototype.GetSlot(PropertyConfigSlot.SlotId);
-            var slotByType = prototype.GetSlot<IPropertyConfig<TestSubject>>();
-            var slotByBaseType = prototype.GetSlot<IPropertyConfig>();
+            // valid: builtin slots exist, including untyped configs
+            Assert.IsType<PrototypePropertiesConfig<TestSubject>>(
+                prototype.Config[PrototypePropertiesConfig.SlotName]?.Config
+            );
+            Assert.IsType<ParametersPrototypeConfig>(prototype.Config[ParametersPrototypeConfig.SlotName]?.Config);
+            Assert.IsType<BasePrototypeConfig<TestSubject>>(prototype.Config[BasePrototypeConfig.SlotName]?.Config);
 
-            Assert.Equal(slotById, slotByType);
-            Assert.Equal(slotById, slotByBaseType);
-
-            // valid: unknown slot ID or type returns null
-            var unknownSlotById = prototype.GetSlot(UnknownPrototypeId);
-            var unknownSlotByType = prototype.GetSlot<IPrototypeConfig>();
-
-            Assert.Null(unknownSlotById);
-            Assert.Null(unknownSlotByType);
+            // valid: unknown slot returns null
+            Assert.Null(prototype.Config[UnknownPrototypeId]);
         }
 
         [Fact]
         public void Compile_AppliesOwnPropertyConfigs()
         {
             var prototype = GetPrototype<TestSubject>(Container, OwnPrototypeId);
-            prototype.GetProperty(x => x.RequiredText).Configure(() => "required");
-            prototype.GetProperty(x => x.Text).Configure(() => "configured");
+            prototype.Property(x => x.RequiredText).ValueFactory = _ => "required";
+            prototype.Property(x => x.Text).ValueFactory = _ => "configured";
 
-            var subject = prototype.Compile().CreateInstance(Container);
+            var subject = prototype.Compile(Container).CreateInstance(Container);
 
             Assert.Equal("configured", subject.Text);
+            Assert.Same(prototype, subject.Prototype);
         }
 
         [Fact]
         public void Compile_AppliesInheritedSlotWhenDerivedHasNotResolvedIt()
         {
             var basePrototype = GetPrototype<TestSubject>(Container, BasePrototypeId);
-            basePrototype.GetProperty(x => x.RequiredText).Configure(() => "required");
-            basePrototype.GetProperty(x => x.Text).Configure(() => "inherited");
+            basePrototype.Property(x => x.RequiredText).ValueFactory = _ => "required";
+            basePrototype.Property(x => x.Text).ValueFactory = _ => "inherited";
             var derivedPrototype = GetPrototype<TestSubject>(
                 Container,
                 DerivedBaseTypePrototypeId,
                 basePrototypeId: BasePrototypeId
             );
 
-            var subject = derivedPrototype.Compile().CreateInstance(Container);
+            var subject = derivedPrototype.Compile(Container).CreateInstance(Container);
 
             Assert.Equal("inherited", subject.Text);
         }
@@ -152,18 +148,19 @@ public class Prototyping
         public void Compile_MergesPropertySlotsAcrossDifferentSubjectTypes()
         {
             var basePrototype = GetPrototype<TestSubject>(Container, BasePrototypeId);
-            basePrototype.GetProperty(x => x.RequiredText).Configure(() => "required");
-            basePrototype.GetProperty(x => x.Text).Configure(() => "base");
+            basePrototype.Property(x => x.RequiredText).ValueFactory = _ => "required";
+            basePrototype.Property(x => x.Text).ValueFactory = _ => "base";
 
             var derivedPrototype = GetPrototype<DerivedTestSubject>(
                 Container,
                 DerivedTypePrototypeId,
                 basePrototypeId: BasePrototypeId
             );
-            derivedPrototype.GetProperty(x => x.Text).Configure(value => value + "-derived");
+            derivedPrototype.Property(x => x.Text).Configure((value, _) => value + "-derived");
 
-            var subject = derivedPrototype.Compile().CreateInstance(Container);
+            var subject = derivedPrototype.Compile(Container).CreateInstance(Container);
 
+            Assert.IsType<DerivedTestSubject>(subject);
             Assert.Equal("base-derived", subject.Text);
         }
 
@@ -171,29 +168,29 @@ public class Prototyping
         public void Compile_MergesSetConfigureAndClearFromBaseToDerived()
         {
             var root = GetPrototype<TestSubject>(Container, BasePrototypeId);
-            root.GetProperty(x => x.RequiredText).Configure(() => "required");
-            root.GetProperty(x => x.Text).Configure(() => "root");
-            root.GetProperty(x => x.Text).Configure(value => value + "-configured");
+            root.Property(x => x.RequiredText).ValueFactory = _ => "required";
+            root.Property(x => x.Text).ValueFactory = _ => "root";
+            root.Property(x => x.Text).Configure((value, _) => value + "-configured");
 
             var middle = GetPrototype<TestSubject>(
                 Container,
                 DerivedBaseTypePrototypeId,
                 basePrototypeId: BasePrototypeId
             );
-            middle.GetProperty(x => x.Text).Configure(() => "middle");
-            middle.GetProperty(x => x.Text).Configure(value => value + "-configured");
+            middle.Property(x => x.Text).ValueFactory = _ => "middle";
+            middle.Property(x => x.Text).Configure((value, _) => value + "-configured");
 
             var derived = GetPrototype<DerivedTestSubject>(
                 Container,
                 DerivedTypePrototypeId,
                 basePrototypeId: DerivedBaseTypePrototypeId
             );
-            var cleared = derived.GetProperty(x => x.Text);
-            cleared.Configure(() => "discarded");
+            var cleared = derived.Property(x => x.Text);
+            cleared.ValueFactory = _ => "discarded";
             cleared.Clear();
-            derived.GetProperty(x => x.Text).Configure(value => value + "-derived");
+            derived.Property(x => x.Text).Configure((value, _) => value + "-derived");
 
-            var subject = derived.Compile().CreateInstance(Container);
+            var subject = derived.Compile(Container).CreateInstance(Container);
 
             Assert.Equal("middle-configured-derived", subject.Text);
         }
@@ -202,19 +199,33 @@ public class Prototyping
         public void Compile_HandlesRequiredNullableValueTypeDefaultConstructibleAndNonPublicSetterProperties()
         {
             var prototype = GetPrototype<TestSubject>(Container, OwnPrototypeId);
-            prototype.GetProperty(x => x.RequiredText).Configure(() => "required");
-            prototype.GetProperty(x => x.NullableText).Configure(() => null);
-            prototype.GetProperty(x => x.Count).Configure(value => value + 4);
-            prototype.GetProperty(x => x.Options).Configure(options => options.Value = 7);
-            prototype.GetProperty(x => x.Hidden).Configure(() => "hidden");
+            prototype.Property(x => x.RequiredText).ValueFactory = _ => "required";
+            prototype.Property(x => x.NullableText).ValueFactory = _ => null;
+            prototype.Property(x => x.Count).Configure((value, _) => value + 4);
+            prototype.Property(x => x.Options).ValueFactory = _ => new Options();
+            prototype.Property(x => x.Options).Properties.Property(x => x.Value).ValueFactory = _ => 7;
+            prototype.Property(x => x.Hidden).ValueFactory = _ => "hidden";
 
-            var subject = prototype.Compile().CreateInstance(Container);
+            var subject = prototype.Compile(Container).CreateInstance(Container);
 
             Assert.Equal("required", subject.RequiredText);
             Assert.Null(subject.NullableText);
             Assert.Equal(4, subject.Count);
             Assert.Equal(7, subject.Options.Value);
             Assert.Equal("hidden", subject.Hidden);
+        }
+
+        [Fact]
+        public void Compile_AddsParametersBeforeCreation()
+        {
+            var prototype = GetPrototype<ParameterizedTestSubject>(Container, OwnPrototypeId);
+            prototype.Property(x => x.RequiredText).ValueFactory = _ => "required";
+            prototype.Config.GetConfig<ParametersPrototypeConfig>(ParametersPrototypeConfig.SlotName)!["ctor"]!
+                .Config.ValueFactory = _ => new Autofac.NamedParameter("ctorText", "from-parameter");
+
+            var subject = (ParameterizedTestSubject)prototype.Compile(Container).CreateInstance(Container);
+
+            Assert.Equal("from-parameter", subject.CtorText);
         }
 
         [Fact]
@@ -230,13 +241,7 @@ public class Prototyping
 
             Assert.True(derivedPrototype.Extends(derivedPrototype));
             Assert.True(derivedPrototype.Extends(prototype));
-
-            // valid: a subject of a prototype is of its own prototype and its base prototypes
-            prototype.GetProperty(x => x.RequiredText).Configure(() => "required");
-            var subject = derivedPrototype.Compile().CreateInstance(Container);
-
-            Assert.True(subject.IsOf(derivedPrototype));
-            Assert.True(subject.IsOf(prototype));
+            Assert.False(prototype.Extends(derivedPrototype));
         }
 
         [Fact]
@@ -245,17 +250,102 @@ public class Prototyping
             var prototype = GetPrototype<TestSubject>(Container, OwnPrototypeId);
 
             // valid: extensions provide a shortcut
-            prototype.GetProperty(x => x.RequiredText).Configure(() => "required");
-            prototype.GetProperty(nameof(TestSubject.NullableText)).Configure(() => "nullable");
-
-            Assert.Equal(typeof(int), prototype.GetProperty(nameof(TestSubject.Count)).ValueType);
+            prototype.Property(x => x.RequiredText).ValueFactory = _ => "required";
+            Assert.Equal(typeof(int), prototype.Properties.Property(nameof(TestSubject.Count)).ValueType);
 
             // invalid: extensions throw if the property is not configurable or does not exist
-            Assert.Throws<ArgumentException>(() => prototype.GetProperty(x => x.NonConfigurable));
-            Assert.Throws<ArgumentException>(() => prototype.GetProperty("unknown"));
+            Assert.Throws<ArgumentException>(() => prototype.Property(x => x.NonConfigurable));
+            Assert.Throws<ArgumentException>(() => prototype.Properties.Property("unknown"));
         }
 
-        private static IPrototype<TSubject> GetPrototype<TSubject>(
+        [Fact]
+        public void Properties_HonorConfigurableAttributeOnInterfaceMembers()
+        {
+            var prototype = GetPrototype<TestSubject>(Container, OwnPrototypeId);
+
+            // invalid: IPrototypeSubject.Prototype is [Configurable(false)], so its implementation is not configurable
+            Assert.DoesNotContain(
+                PrototypePropertiesConfig<TestSubject>.GetPropertyIdentifier(nameof(TestSubject.Prototype)),
+                prototype.Properties.Keys
+            );
+            Assert.Throws<ArgumentException>(() => prototype.Property(x => x.Prototype));
+        }
+
+        [Fact]
+        public void Properties_ApplyInMemberNameOrderRegardlessOfAccessOrder()
+        {
+            var prototype = GetPrototype<TestSubject>(Container, OwnPrototypeId);
+            var applied = new System.Collections.Generic.List<string>();
+
+            // accessed in reverse ordinal order
+            prototype.Property(x => x.Text).Configure((value, _) => { applied.Add(nameof(TestSubject.Text)); return value; });
+            prototype.Property(x => x.RequiredText).ValueFactory = _ => "required";
+            prototype.Property(x => x.Count).Configure((value, _) => { applied.Add(nameof(TestSubject.Count)); return value; });
+
+            prototype.Compile(Container).CreateInstance(Container);
+
+            Assert.Equal([nameof(TestSubject.Count), nameof(TestSubject.Text)], applied);
+        }
+
+        [Fact]
+        public void Properties_ClearAndCopyToIncludeNestedConfigs()
+        {
+            var source = GetPrototype<TestSubject>(Container, OwnPrototypeId);
+            source.Property(x => x.Text).ValueFactory = _ => "copied";
+            source.Property(x => x.Options).Properties.Property(x => x.Value).ValueFactory = _ => 3;
+
+            // valid: copying carries over top-level and nested property configs
+            var target = GetPrototype<TestSubject>(Container, OtherPrototypeId);
+            source.Properties.CopyTo(target.Properties);
+            Assert.True(target.Property(x => x.Text).HasValue);
+            Assert.True(target.Property(x => x.Options).Properties.Property(x => x.Value).HasValue);
+
+            // valid: clearing the properties config clears nested configs too
+            source.Properties.Clear();
+            Assert.False(source.Property(x => x.Text).HasValue);
+            Assert.False(source.Property(x => x.Options).Properties.Property(x => x.Value).HasValue);
+        }
+
+        [Fact]
+        public void Base_RejectsInheritanceCycles()
+        {
+            var basePrototype = GetPrototype<TestSubject>(Container, BasePrototypeId);
+            var derivedPrototype = GetPrototype<TestSubject>(
+                Container,
+                DerivedBaseTypePrototypeId,
+                basePrototypeId: BasePrototypeId
+            );
+            var baseConfig = basePrototype.Config.GetConfig<BasePrototypeConfig<TestSubject>>(BasePrototypeConfig.SlotName)!;
+
+            Assert.Throws<ArgumentException>(() => baseConfig.Base = derivedPrototype);
+            Assert.Throws<ArgumentException>(() => baseConfig.Base = basePrototype);
+            Assert.Null(basePrototype.Base);
+        }
+
+        [Fact]
+        public void Registry_RaisesOnPrototypeCreatedHook()
+        {
+            var created = new System.Collections.Generic.List<IPrototype>();
+            using var subscription = Container
+                .Resolve<IHook<OnPrototypeCreated>>()
+                .Subscribe(
+                    (payload, _) =>
+                    {
+                        created.Add(payload.Prototype);
+                        return System.Threading.Tasks.Task.CompletedTask;
+                    }
+                );
+
+            var prototype = GetPrototype<TestSubject>(Container, OwnPrototypeId);
+            GetPrototype<TestSubject>(Container, OwnPrototypeId); // existing: no new event
+
+            Assert.Equal([prototype], created);
+        }
+
+        internal static PrototypeRegistry<TestSubject> GetRegistry(ILifetimeScope scope) =>
+            (PrototypeRegistry<TestSubject>)scope.Resolve<IPrototypeRegistry<TestSubject>>();
+
+        internal static IPrototype<TSubject> GetPrototype<TSubject>(
             ILifetimeScope scope,
             Symbol id,
             Maybe<bool> isAbstract = default,
@@ -263,8 +353,7 @@ public class Prototyping
         )
             where TSubject : TestSubject
         {
-            var registry = scope.Resolve<PrototypeRegistry<TestSubject>>();
-            return registry.Configure<TSubject>(id, isAbstract, basePrototypeId);
+            return GetRegistry(scope).Configure<TSubject>(id, isAbstract, basePrototypeId);
         }
     }
 
@@ -286,8 +375,8 @@ public class Prototyping
             _ = new PrototypeModule<DerivedTestSubject> { PrototypeImpl = typeof(DerivedPrototype<>) };
         }
 
-        private abstract class BadPrototypeImpl<T, U>(Symbol id, PrototypeContext<T> context)
-            : Prototype<T>(id, context)
+        private abstract class BadPrototypeImpl<T, U>(Identifier name, PrototypeConfigSlotCatalog catalog)
+            : Prototype<T>(name, catalog)
             where T : class, IPrototypeSubject { }
     }
 
@@ -298,13 +387,10 @@ public class Prototyping
             base.ConfigureContainer(builder);
 
             builder.RegisterModule(new PrototypeModule<TestSubject>());
-
-            // builder.RegisterType<TestSubject>().AsSelf();
-            // builder.RegisterType<DerivedTestSubject>().AsSelf();
         }
     }
 
-    private class TestSubject : IPrototypeSubject
+    internal class TestSubject : IPrototypeSubject
     {
         public required IPrototype Prototype { get; init; }
         public required string RequiredText { get; init; }
@@ -321,17 +407,23 @@ public class Prototyping
         public int NonConfigurable { get; set; } = 0;
     }
 
-    private class DerivedTestSubject : TestSubject;
+    internal class DerivedTestSubject : TestSubject;
+
+    internal class ParameterizedTestSubject(string ctorText) : TestSubject
+    {
+        [Configurable(false)]
+        public string CtorText { get; } = ctorText;
+    }
 
     private sealed class UnusedTestSubject : IPrototypeSubject
     {
         public IPrototype Prototype => null!;
     }
 
-    private class DerivedPrototype<T>(Symbol id, PrototypeContext<T> context) : Prototype<T>(id, context)
+    private class DerivedPrototype<T>(Identifier name, PrototypeConfigSlotCatalog catalog) : Prototype<T>(name, catalog)
         where T : DerivedTestSubject { }
 
-    private sealed class Options
+    internal sealed class Options
     {
         public int Value { get; set; }
     }

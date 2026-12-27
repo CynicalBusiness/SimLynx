@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Microsoft.Extensions.Logging;
+using SimLynx.Core.Hooks;
 using SimLynx.Design.Prototyping.Blueprints;
 
 namespace SimLynx.Design.Prototyping;
@@ -13,10 +14,17 @@ namespace SimLynx.Design.Prototyping;
 ///     Registry of prototypes.
 /// </summary>
 /// <typeparam name="TBaseSubject">The base type of the subject for which this registry is storing prototypes.</typeparam>
+/// <param name="resolver">Resolves new prototype instances.</param>
+/// <param name="tag">The tag identifying this registry.</param>
+/// <param name="logger">The logger.</param>
+/// <param name="onPrototypeCreatedHook">
+///     Hook invoked with <see cref="OnPrototypeCreated"/> after a new prototype is stored, if available.
+/// </param>
 public partial class PrototypeRegistry<TBaseSubject>(
     PrototypeResolver<TBaseSubject> resolver,
     Symbol tag,
-    ILogger<PrototypeRegistry<TBaseSubject>> logger
+    ILogger<PrototypeRegistry<TBaseSubject>> logger,
+    IHook<OnPrototypeCreated>? onPrototypeCreatedHook = null
 ) : IPrototypeRegistry<TBaseSubject>
     where TBaseSubject : class, IPrototypeSubject
 {
@@ -168,6 +176,7 @@ public partial class PrototypeRegistry<TBaseSubject>(
 
             LogEvent.PrototypeAdded(logger, GetHashCode(), prototype);
             OnPrototypeAdded?.Invoke(prototype);
+            onPrototypeCreatedHook?.InvokeSync(new(this, prototype));
 
             return prototype;
         }
@@ -189,10 +198,11 @@ public partial class PrototypeRegistry<TBaseSubject>(
     /// <summary>
     ///     Compiles all prototypes in this registry into a <see cref="BlueprintCatalog{TBaseSubject}"/>.
     /// </summary>
+    /// <param name="request">The compilation request applied to each prototype.</param>
     /// <returns>The catalog of compiled blueprints.</returns>
-    public IBlueprintCatalog<TBaseSubject> Compile()
+    public IBlueprintCatalog<TBaseSubject> Compile(BlueprintCompileRequest request)
     {
-        return new BlueprintCatalog<TBaseSubject>(Values.Where(p => !p.IsAbstract).Select(p => p.Compile()));
+        return new BlueprintCatalog<TBaseSubject>(Values.Where(p => !p.IsAbstract).Select(p => p.Compile(request)));
     }
 
     /// <summary>

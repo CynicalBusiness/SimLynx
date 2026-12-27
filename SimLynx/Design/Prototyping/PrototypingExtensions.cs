@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Autofac;
 using Autofac.Core.Registration;
+using SimLynx.Design.Prototyping.Blueprints;
 
 namespace SimLynx.Design.Prototyping;
 
@@ -26,6 +27,12 @@ public static class PrototypingExtensions
                 if (@this is IPrototype prototype)
                 {
                     return prototype;
+                }
+
+                // a prototype is the slot of its root config
+                if (@this.Slot is IPrototype slotPrototype)
+                {
+                    return slotPrototype;
                 }
 
                 return @this.Slot?.Parent?.Prototype;
@@ -81,14 +88,15 @@ public static class PrototypingExtensions
         public TConfig? GetConfig<TConfig>(Identifier id)
             where TConfig : class, IPrototypeConfig
         {
-            return (@this[id] as IPrototypeConfigSlot<TConfig>)?.Config;
+            // note: slots are only covariant in their config type, so check the config rather than the slot type
+            return @this[id]?.Config as TConfig;
         }
 
         /// <inheritdoc cref="GetConfig{TConfig}(IPrototypeConfigMap, Identifier)"/>
         public TConfig? GetConfig<TConfig>(TypeId<TConfig> id)
             where TConfig : class, IPrototypeConfig
         {
-            return (@this[id.Id] as IPrototypeConfigSlot<TConfig>)?.Config;
+            return @this.GetConfig<TConfig>(id.Id);
         }
     }
 
@@ -107,9 +115,22 @@ public static class PrototypingExtensions
         /// <param name="slotKey">The key of the slot to retrieve.</param>
         /// <returns>The slot if it exists and is of the correct type; otherwise, <c>null</c>.</returns>
         public T? GetSlot<T>(TypeId<T> slotKey)
-            where T : class, IPrototypeConfig
+            where T : class, IPrototypeConfigSlot
         {
             return @this[slotKey.Id] as T;
+        }
+    }
+
+    extension<TSubject>(IPrototype<TSubject> @this)
+    {
+        /// <summary>
+        ///     Compiles this prototype using the given <paramref name="container"/> and no initial context.
+        /// </summary>
+        /// <param name="container">The container of the compilation.</param>
+        /// <returns>A compiled blueprint for this prototype.</returns>
+        public IBlueprint<TSubject> Compile(IComponentContext container)
+        {
+            return @this.Compile(new BlueprintCompileRequest(container));
         }
     }
 

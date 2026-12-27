@@ -4,13 +4,19 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Autofac" Version="9.3.5" />
-        <PackageReference Include="Autofac.Extensions.DependencyInjection" Version="11.0.3" />
+        <PackageReference Include="Autofac" Version="9.3.4" />
+        <PackageReference Include="Autofac.Extensions.DependencyInjection" Version="11.0.2" />
         <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
         <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.1" />
         <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
         <PackageReference Include="Semver" Version="3.0.0" />
         <PackageReference Include="PolySharp" Version="1.17.1" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- TODO temporarily excluded: the component model still targets the pre-refactor prototyping API.
+             See .plans/ComponentModel.md ("Current Prototype Integration") for the migration notes. -->
+        <Compile Remove="Simulation/ComponentModel/**" />
     </ItemGroup>
 
     <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.1'">

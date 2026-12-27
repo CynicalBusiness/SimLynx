@@ -23,7 +23,7 @@ public interface IMetaType
     /// <summary>
     /// The cache of metadata about this meta-type.
     /// </summary>
-    public ITypeDictionary<object> Metadata { get; }
+    public MetadataStore Metadata { get; }
 }
 
 /// <summary>

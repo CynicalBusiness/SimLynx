@@ -15,15 +15,6 @@ public delegate void BlueprintConfigAction(IBlueprintInstanceConfig config);
 public delegate void BlueprintSubjectAction<in TSubject>(IBlueprintInstanceConfig config, TSubject subject);
 
 /// <summary>
-///     Delegate for transforming a blueprint's subject value after creation, allowing modification of eg. immutable
-///     subjects.
-/// </summary>
-/// <typeparam name="TSubject">The type of the subject having been created.</typeparam>
-/// <param name="config">The config for the creation operation.</param>
-/// <param name="subject">The newly-created subject instance, passed by reference.</param>
-public delegate TSubject BlueprintSubjectTransformer<TSubject>(IBlueprintInstanceConfig config, TSubject subject);
-
-/// <summary>
 ///     Represents a factory to create initial instances of a blueprint subject type.
 /// </summary>
 /// <typeparam name="TSubject">The type of the subject.</typeparam>

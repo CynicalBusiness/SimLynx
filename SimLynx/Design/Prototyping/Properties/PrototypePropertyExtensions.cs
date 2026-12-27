@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 
 namespace SimLynx.Design.Prototyping.Properties;
@@ -18,8 +19,64 @@ public static class PrototypePropertyExtensions
         /// Gets the configuration slot for properties of this prototype's subject.
         /// </summary>
         public PrototypePropertiesConfig<TSubject> Properties =>
-            @this[PrototypePropertiesConfig.SlotName]?.Config as PrototypePropertiesConfig<TSubject>
+            @this.Config[PrototypePropertiesConfig.SlotName]?.Config as PrototypePropertiesConfig<TSubject>
             ?? throw new InvalidOperationException($"Property configuration not valid on prototype: {@this}");
+
+        /// <summary>
+        /// Gets the config for the configurable property selected by <paramref name="selector"/>.
+        /// </summary>
+        /// <typeparam name="TValue">The type of the property.</typeparam>
+        /// <param name="selector">Expression selecting the property or field, e.g. <c>x =&gt; x.Name</c>.</param>
+        /// <returns>The property config.</returns>
+        /// <exception cref="ArgumentException">If the member is not a configurable property or field.</exception>
+        public IPrototypePropertyConfig<TSubject, TValue> Property<TValue>(Expression<Func<TSubject, TValue>> selector)
+        {
+            return @this.Properties.Property(selector);
+        }
+    }
+
+    extension<TSubject>(PrototypePropertiesConfig<TSubject> @this)
+    {
+        /// <summary>
+        /// Gets the config for the configurable property selected by <paramref name="selector"/>.
+        /// </summary>
+        /// <typeparam name="TValue">The type of the property.</typeparam>
+        /// <param name="selector">Expression selecting the property or field, e.g. <c>x =&gt; x.Name</c>.</param>
+        /// <returns>The property config.</returns>
+        /// <exception cref="ArgumentException">If the member is not a configurable property or field.</exception>
+        public IPrototypePropertyConfig<TSubject, TValue> Property<TValue>(Expression<Func<TSubject, TValue>> selector)
+        {
+            ArgumentNullException.ThrowIfNull(selector, nameof(selector));
+
+            var body = selector.Body is UnaryExpression { NodeType: ExpressionType.Convert } convert
+                ? convert.Operand
+                : selector.Body;
+            if (body is not MemberExpression { Member: PropertyInfo or FieldInfo } memberExpr)
+            {
+                throw new ArgumentException("Selector must select a property or field.", nameof(selector));
+            }
+
+            return @this.Property(memberExpr.Member.Name) as IPrototypePropertyConfig<TSubject, TValue>
+                ?? throw new ArgumentException(
+                    $"Member '{memberExpr.Member.Name}' is not of type '{typeof(TValue)}'.",
+                    nameof(selector)
+                );
+        }
+
+        /// <summary>
+        /// Gets the config for the configurable property or field named <paramref name="name"/>.
+        /// </summary>
+        /// <param name="name">The name of the property or field.</param>
+        /// <returns>The property config.</returns>
+        /// <exception cref="ArgumentException">If the member is not a configurable property or field.</exception>
+        public IPrototypePropertyConfig<TSubject> Property(string name)
+        {
+            return @this[PrototypePropertiesConfig<TSubject>.GetPropertyIdentifier(name)]?.Config
+                ?? throw new ArgumentException(
+                    $"'{name}' is not a configurable property or field of '{typeof(TSubject)}'.",
+                    nameof(name)
+                );
+        }
     }
 
     extension(PropertyInfo @this)
@@ -29,7 +86,9 @@ public static class PrototypePropertyExtensions
         /// </summary>
         /// <remarks>
         /// A property is considered configurable if it has a public setter, or the behavior is explicitly defined
-        /// using the <see cref="ConfigurableAttribute"/>.
+        /// using the <see cref="ConfigurableAttribute"/>, either on the property itself or on an interface property it
+        /// implements (such as <see cref="IPrototypeSubject.Prototype"/>). An attribute on the property itself takes
+        /// precedence.
         /// </remarks>
         public bool IsPrototypeConfigurable
         {
@@ -41,8 +100,47 @@ public static class PrototypePropertyExtensions
                     return false;
                 }
 
-                var configurableAttribute = @this.GetCustomAttribute<ConfigurableAttribute>(inherit: true);
+                var configurableAttribute =
+                    @this.GetCustomAttribute<ConfigurableAttribute>(inherit: true)
+                    ?? @this.GetImplementedInterfaceProperties()
+                        .Select(p => p.GetCustomAttribute<ConfigurableAttribute>())
+                        .FirstOrDefault(a => a is not null);
                 return configurableAttribute is null ? setMethod.IsPublic : configurableAttribute.Configurable;
+            }
+        }
+
+        /// <summary>
+        /// Gets the interface properties this property implements (implicitly or explicitly) on its reflected type.
+        /// </summary>
+        /// <returns>The implemented interface properties.</returns>
+        public IEnumerable<PropertyInfo> GetImplementedInterfaceProperties()
+        {
+            var type = @this.ReflectedType ?? @this.DeclaringType;
+            if (type is null || type.IsInterface)
+            {
+                yield break;
+            }
+
+            var accessors = new HashSet<MethodInfo>(@this.GetAccessors(nonPublic: true).Select(m => m.GetBaseDefinition()));
+            foreach (var iface in type.GetInterfaces())
+            {
+                var map = type.GetInterfaceMap(iface);
+                for (var i = 0; i < map.TargetMethods.Length; i++)
+                {
+                    if (!accessors.Contains(map.TargetMethods[i].GetBaseDefinition()))
+                    {
+                        continue;
+                    }
+
+                    var interfaceMethod = map.InterfaceMethods[i];
+                    var interfaceProperty = iface
+                        .GetProperties()
+                        .FirstOrDefault(p => p.GetMethod == interfaceMethod || p.SetMethod == interfaceMethod);
+                    if (interfaceProperty is not null)
+                    {
+                        yield return interfaceProperty;
+                    }
+                }
             }
         }
     }

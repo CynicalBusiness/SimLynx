@@ -12,7 +12,11 @@ public readonly record struct PrototypeContext : IBlueprintContext
     /// <summary>
     ///     The general type key for <see cref="PrototypeContext"/>.
     /// </summary>
-    public static readonly TypeKey<PrototypeContext> ContextKey = TypeKey.Of<PrototypeContext>();
+    /// <remarks>
+    ///     A property rather than a static field: a static field of a generic struct instantiated over its containing
+    ///     struct fails to load on older runtimes (TypeLoadException).
+    /// </remarks>
+    public static TypeKey<PrototypeContext> ContextKey => TypeKey.Of<PrototypeContext>();
 
     /// <summary>
     ///     Applies the configuration necessary to apply this context as an injection parameter to a blueprint builder.

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
@@ -20,7 +21,7 @@ public static class PrototypePropertiesConfig
     /// <summary>
     /// Type key used to store cached configurable properties for subject types.
     /// </summary>
-    public static TypeKey<IReadOnlyDictionary<string, MemberInfo>> ConfigurablePropertiesKey { get; } = new(SlotName);
+    public static TypeId<IReadOnlyDictionary<string, MemberInfo>> ConfigurablePropertiesKey { get; } = new(SlotName);
 }
 
 /// <summary>
@@ -52,13 +53,13 @@ public class PrototypePropertiesConfig<TSubject>
 
     /// <inheritdoc/>
     public PrototypePropertySlot<TSubject>? this[Identifier name] =>
-        Slots.TryGetValue(name, out var slot) ? slot : null;
+        Slots.TryGetSlot(name, out var slot) ? slot : null;
 
     /// <inheritdoc/>
     public IEnumerable<Identifier> Keys => Slots.Keys;
 
     /// <inheritdoc/>
-    public IEnumerable<PrototypePropertySlot<TSubject>> CurrentSlots => Slots.Values;
+    public IEnumerable<PrototypePropertySlot<TSubject>> CurrentSlots => Slots.CurrentSlots;
 
     /// <summary>
     /// Attempts to extract a property name from the given <paramref name="identifier"/>. Returns true only if the identifier
@@ -96,9 +97,59 @@ public class PrototypePropertiesConfig<TSubject>
         return Slots.ApplyAllConfigured(builder);
     }
 
+    /// <inheritdoc/>
+    public override void Clear()
+    {
+        base.Clear();
+        foreach (var slot in Slots.ConfiguredSlots)
+        {
+            slot.Config.Clear();
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Each configured property config is copied to the config of the same name in <paramref name="other"/>, if it is
+    /// a properties config with a slot for that property.
+    /// </remarks>
+    public override void CopyTo(IPrototypeConfig other)
+    {
+        base.CopyTo(other);
+        if (other is not IPrototypeConfigMap otherMap)
+        {
+            return;
+        }
+
+        foreach (var slot in Slots.ConfiguredSlots)
+        {
+            if (otherMap[slot.Name] is { } otherSlot)
+            {
+                slot.Config.CopyTo(otherSlot.Config);
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Only validates property configs which exist: a required member with no config at all is not detected here,
+    /// as a base prototype may provide it.
+    /// </remarks>
+    public override void Validate()
+    {
+        base.Validate();
+        foreach (var slot in Slots.ConfiguredSlots)
+        {
+            slot.Config.Validate();
+        }
+    }
+
     /// <summary>
     /// Slot map which retrieves slots for configurable properties/fields.
     /// </summary>
+    /// <remarks>
+    /// Configured slots apply in ordinal order of member name, so compilation does not depend on the order in which
+    /// property configs were first accessed.
+    /// </remarks>
     /// <param name="parent">The parent property config.</param>
     /// <param name="subjectMetaType">The meta type of the subject.</param>
     /// <param name="container">The Autofac container used to resolve property configs.</param>
@@ -116,9 +167,8 @@ public class PrototypePropertiesConfig<TSubject>
         )
         {
             if (
-                name.IsQualified
-                || !name.Specifier.IsNamed
-                || !subjectMetaType.ConfigurableMembers.TryGetValue(name.Specifier.Description, out var member)
+                !TryExtractPropertyName(name, out var propertyName)
+                || !subjectMetaType.ConfigurableMembers.TryGetValue(propertyName, out var member)
             )
             {
                 slot = null;
@@ -128,5 +178,10 @@ public class PrototypePropertiesConfig<TSubject>
             slot = new PrototypePropertySlot<TSubject>(member, parent, container);
             return true;
         }
+
+        /// <inheritdoc/>
+        protected override IEnumerable<PrototypePropertySlot<TSubject>> OrderForApply(
+            IEnumerable<PrototypePropertySlot<TSubject>> slots
+        ) => slots.OrderBy(slot => slot.Member.Name, StringComparer.Ordinal);
     }
 }

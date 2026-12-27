@@ -32,8 +32,14 @@ public class BasePrototypeConfig<TSubject>(IPrototypeConfigSlot slot) : Prototyp
     ///     The base prototype to apply to the subject, if any.
     /// </summary>
     /// <remarks>
-    ///     Updating a base type is only allowed when // TODO
+    ///     The base may be changed (rebased) at any time during the Design lifetime, as long as the subject types are
+    ///     compatible and no inheritance cycle is created; changes only affect blueprints compiled afterward.
+    ///     Owners may impose stricter rules: <see cref="PrototypeRegistry{TBaseSubject}"/> does not allow a registered
+    ///     prototype's base to change once configured.
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    ///     If the base's subject type is incompatible, or the base is (or extends) the prototype owning this config.
+    /// </exception>
     public IPrototype? Base
     {
         get;
@@ -54,9 +60,12 @@ public class BasePrototypeConfig<TSubject>(IPrototypeConfigSlot slot) : Prototyp
                     );
                 }
 
-                if (field is not null)
+                if (this.Prototype is { } owner && value.Extends(owner))
                 {
-                    // TODO settle on some rebasing rules
+                    throw new ArgumentException(
+                        $"Base prototype {value} is or extends {owner}, which would create an inheritance cycle.",
+                        nameof(value)
+                    );
                 }
             }
 
