@@ -53,8 +53,35 @@ public class Prototype<TSubject>(
 
         var builder = Blueprint<TSubject>.Draft.FromContainer<TSubject>(this, request.Container);
         builder.Context.Merge(request.Context);
+        PrototypeContext.Begin(builder, request.Owner);
+
+        foreach (var layer in request.BaseLayers)
+        {
+            ThrowIfInvalidBaseLayer(layer);
+            layer.Config.Apply(builder);
+        }
+
         Config.Apply(builder);
         return builder.Build();
+    }
+
+    private void ThrowIfInvalidBaseLayer(IPrototype layer)
+    {
+        if (layer is null || ReferenceEquals(layer, this))
+        {
+            throw new ArgumentException(
+                $"The base layers of {this} must not be null or {this} itself.",
+                nameof(BlueprintCompileRequest.BaseLayers)
+            );
+        }
+
+        if (!typeof(TSubject).IsAssignableTo(layer.SubjectType))
+        {
+            throw new ArgumentException(
+                $"Base layer {layer} of {this} must configure a subject assignable from {typeof(TSubject)}.",
+                nameof(BlueprintCompileRequest.BaseLayers)
+            );
+        }
     }
 
     /// <inheritdoc/>

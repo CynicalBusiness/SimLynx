@@ -109,7 +109,7 @@ public class Needs(IComponentContextInfo ctx) : Component(ctx)
 
 ### Initial values
 
-Because declarations are discovered without constructing components, a prototype can configure a state's initial value
+Because declarations are known without constructing components, a prototype can configure a state's initial value
 by state name, alongside the component's ordinary configurable properties:
 
 ```
@@ -307,7 +307,7 @@ instances fail resolution (generation mismatch), so dangling references are alwa
 ### Declared links
 
 A link is a distinct, explicitly declared member kind, alongside `InstanceState<T>` and `ComponentRef<T>`. It is a
-column of `EntityRef<TContract>`, discovered by its handle type and configured through the component schema builder:
+column of `EntityRef<TContract>`, declared and configured through the component schema builder:
 
 ```csharp
 public class Burning(IComponentContextInfo ctx) : Component(ctx)
@@ -629,58 +629,166 @@ The component model is migrated to the current prototyping API (see `Prototypes.
 - Child components are held by `ComponentsConfig<TSubject>` (slot `components`, registered for `Component` subjects by
   `ComponentPrototypingModule`), modeled on `ContextsPrototypeConfig`: an open-keyed map whose slots *are* nested
   `ComponentPrototype`s (a prototype is itself a slot), each with the components config as its parent.
-  `Get<TComponent>(givenName)` gives typed access. Compiling child components (`Apply`) is a stub.
+  `Get<TComponent>(givenName)` (or `prototype.Component<TComponent>(givenName)`) gives typed access and attaches the
+  child. `Apply` is intentionally a no-op: children are compiled structurally into the entity's `ComponentGraph` (see
+  [Component Graphs](#component-graphs)).
 - Child component slot names are `Identifier`s whose `Specifier` is the component type's canonical name (the same form
   used for context types) and whose `Qualifier` is the optional given name (`ComponentsConfig.GetComponentName` /
   `TryParseComponentName`). An empty given name is the same as none. Unlike contexts, qualified names are valid here.
-- `ComponentAddress` was generalized into `GraphAddress` (`Core/NodeGraphs`); `ComponentInfo`, `EntitySystem`, and
-  `IComponentSelector` use it.
-- `InstanceState<T>` keys internally by `TypeId<T>` (its `Tag` is an `Identifier`); `InstanceStateInfo` holds the state
-  type, tag, and member. Both remain stubs.
-- Schema definitions, builders, and resolvers are skeletoned as described in
-  [Component Schema Definitions](#component-schema-definitions).
+- `ComponentAddress` was generalized into `GraphAddress` (`Core/NodeGraphs`), which `ComponentGraph` uses. The older
+  `ComponentInfo`, `EntityInfo`, `EntitySystem`, `IEntitySystem`, and `IComponentSelector` shells, and the duplicate
+  `Simulation.Systems.ISystem`, were removed in favor of the graph types.
+- `InstanceState<T>` keys internally by `TypeId<T>` (its `Tag` is an `Identifier`) and is still a stub (no binding or
+  storage). Its schema is `IComponentStateSchema` (state type, tag, declaring member); `InstanceStateInfo` was removed.
+- `ComponentDep<T>` was renamed to `ComponentRef<T>`. Its `Component` accessor is bound when the entity's component tree is assembled.
+- Schemas are implemented as described in [Component Schema Definitions](#component-schema-definitions): explicit
+  declarations through `ComponentSchemaBuilder<TComponent>`, and both schema resolvers.
 - `ComponentModelModule` (prototyping, schemas, and the `Entity` schema definition) is registered by `SimulationModule`.
-- `ComponentDep<T>` (current code) is superseded by `ComponentRef<T>`, and `SimLynx.Features.World`'s `Mover` and
-  `Transform` should be updated to private states, `ComponentRef`, and the access model above.
+  `Entity.Def` is registered but intentionally empty until the simulation itself is implemented.
+- `SimLynx.Features.World`'s `Mover` and `Transform` should still be updated to private states and the access model
+  above.
+
+## Component Graphs
+
+Compiling an entity prototype compiles its `ComponentGraph` and stores it in the compiled blueprint's context
+(`blueprint.ComponentGraph`). It is assembled entirely through ordinary prototype configs and nested builds:
+
+- **Build levels.** `PrototypeContext` describes one level of a blueprint build: its `Prototype`, its blueprint
+  `Context`, its `Base`, and its `Owner` (the build it is nested within; `null` at the top), with
+  `Root => Owner?.Root ?? this`. Every compilation begins a level (`PrototypeContext.Begin`); a nested compilation
+  passes its owner through `BlueprintCompileRequest.Owner`. A nested build's context starts **fresh**, but can reach up
+  to its owner's and root's contexts. This includes context values, whose builds no longer copy their parent's
+  context: a value depending on another context reaches up through `Owner` (`PrototypeContext.BeginFrom` begins a
+  level nested within a parent builder's).
+- **Context drafts.** An `IBlueprintContextDraft` is a context entry that several configs contribute to while the
+  blueprint is being built, and that is replaced by its final form when `Draft.Build()` runs (all drafts build first,
+  then are replaced).
+- **`ComponentGraphConfig<TEntity>`** (slot `component_graph`) is registered **eager**, so every top-level entity
+  prototype has one (its predicate excludes nested, owned entities), with a priority between the base config and the
+  components config. At the top level of an entity build it adds a `ComponentGraphDraft` to the context if none exists
+  and contributes its prototype as a root layer. Because `BasePrototypeConfig` replays base configs first, every entity
+  in the chain contributes, oldest first, and none of them compiles anything, so an abstract base whose own graph would
+  be invalid does not break its derived entities.
+- **`ComponentsConfig.Apply`** contributes its attached children to the node being built, finding the graph draft by
+  reaching up through `PrototypeContext.Root` (the root node at the entity level; a registered child node in nested
+  builds). Outside an entity build (e.g. a standalone component prototype) it does nothing.
+- **Finalization.** Building the draft compiles the graph top-down: each child is compiled with the ordinary
+  `IPrototype.Compile`, as a **nested build** (owner: its parent's level) of its most derived prototype, with the
+  earlier layers attached for it as `BlueprintCompileRequest.BaseLayers`. Each layer applies its whole config, so a
+  nested prototype's own bases are replayed, and its components configs contribute the next level of children: the
+  draft identifies a nested build's node by its level's `Owner` and `Prototype`, registered before the child compiles. Every child
+  node therefore has its own compiled `Blueprint` (for construction in Phase C). Then dependencies are resolved and
+  ordered as below.
+
+Prototyping API additions: `IBlueprint.Context`, `IBlueprintBuilder.Prototype`, `BlueprintCompileRequest.Owner`,
+`BlueprintCompileRequest.BaseLayers` (prototypes applied before the compiled prototype's own config, like additional
+bases chosen by the caller), `IBlueprintContextDraft`, and `PrototypeContext` became a class with `Prototype`, `Context`, `Owner`, and `Root`.
+
+- `ComponentGraph : ITreeGraph<ComponentNode>, IBlueprintContext` is immutable. `Nodes` is in tree pre-order (parents
+  before children), so it doubles as the construction order; `DependencyOrder` places each node after the nodes its
+  dependencies resolved to (deterministic depth-first order). Graph selectors work directly on it.
+- `ComponentNode` holds its address, slot name (`Identifier`; the prototype name for the root), `GivenName`,
+  `ComponentType`, schema, parent/children, resolved `Dependencies` (`ComponentDependencyBinding`), a readable `Path`
+  for diagnostics (`wolf/Mover/Transform:head`), its compiled `Blueprint` (`null` for the root, whose blueprint is the
+  entity's), and its `Prototypes`, oldest first with the most derived as `Prototype`: the entity's inheritance chain
+  for the root, or the prototypes attached for a child by each of its parent's layers (their own bases apply but are
+  not listed).
+
+Assembly rules:
+
+- A child is **attached** once its config exists (`Get<T>()` or any configuration of it); merely looking up a slot
+  does not attach it.
+- Children are merged **by slot name** across the layers which contribute them (oldest first), including a nested
+  prototype's own bases. A derived entity therefore inherits its base's children and can further configure them.
+- `Reset()` on a layer's config discards the layers before it (as for contexts).
+- Siblings are ordered by slot name (type, then given name), independent of the order slots were accessed.
+- **Duplicates** cannot occur: a slot name is a (type, given name) pair, so two siblings of one type need distinct given
+  names. This answers the former open question about identity of same-typed components.
+- Abstract components cannot be attached (compile error).
+- Not yet supported: **removing** an inherited child, and **replacing** one with a different type (e.g. `Mover` with
+  `FastMover`), as these are different slot names.
+
+Dependency resolution runs against the complete tree: each dependency's selectors are tried in order, and the first
+selector with any matching candidates decides it (one match binds; several is an ambiguity error). Matching is by
+assignability, or type equality under `Exact`; a component never matches itself. Unmatched `Required` dependencies are
+errors; optional ones stay unbound. Cycles are errors reported with their path. All errors (including schema failures
+and abstract components) are aggregated into one `ComponentGraphException` (a `PrototypeCompilationException`).
+
+Not yet done: warnings for unordered components that both reference a third (see
+[Conflict analysis](#conflict-analysis-falls-out-of-privacy)), just-in-time dependencies, and binding/construction
+(Phase C).
 
 ## Component Member Declarations
 
-State and dependency members are declared once, directly on the component. Their handle types are sufficient for
-convention-based discovery:
+State and dependency members are declared once, as fields on the component, and **explicitly declared** in the
+component's schema definition. Nothing about a component's schema is discovered by reflection: reflection-based
+discovery leaves too many edge cases open (auto-property backing fields, overridden and hidden members, private base
+members, computed properties), so the schema contains exactly what definitions declare.
 
 ```csharp
-public class Mover(IComponentContextInfo context) : Component(context)
+public class Mover(IComponentContextInfo ctx) : Component(ctx)
 {
     private readonly ComponentRef<Transform> transform = default;
     private readonly InstanceState<Vector3> velocity = default;
     private readonly InstanceState<Vector3> acceleration = default;
+
+    internal sealed class Def : ComponentSchemaDefinition<Mover>
+    {
+        public override void Configure(IComponentSchemaBuilder<Mover> b)
+        {
+            b.Dependency(x => x.transform).Required();
+            b.State(x => x.velocity);
+            b.State(x => x.acceleration).WithTag("accel");
+        }
+    }
 }
 ```
 
-- `InstanceState<T>` fields and properties declare state columns with value type `T`.
-- `ComponentRef<T>` fields and properties declare dependencies accepting components assignable to `T`. They also
-  declare update ordering.
-- `InstanceLink<T>` fields and properties declare entity links (columns of `EntityRef<T>` with link semantics).
-- Message handlers (including updates) are not discovered from members; they are registered explicitly through the
-  component schema builder.
-- `[Configurable]` properties declare per-prototype constants.
-- Member names provide default state tags and dependency names.
-- Attributes may provide small overrides such as ignoring a member or assigning a stable external name.
-- Rich configuration belongs in component schema definitions or prototype configuration, not attribute arguments.
+- `b.State(x => x.field)` declares an `InstanceState<T>` field as an **unmanaged** state column (`where T : unmanaged`),
+  the expected fast path. `b.ManagedState(x => x.field)` declares a **managed** one (any `T`), the escape hatch. The
+  two are separate entry points because C# cannot overload on constraints alone; a field must keep one style across
+  all definitions, and the schema records it (`IComponentStateSchema.IsUnmanaged`). Nothing behaves differently per
+  style yet.
+- Both return `IComponentStateBuilder<TValue, TStyle>`, where `TStyle` is the abstract marker `UnmanagedStateStyle` or
+  `ManagedStateStyle` (both deriving from `StateStyle`). As with the registration style of Autofac's
+  `IRegistrationBuilder<TLimit, TActivatorData, TRegistrationStyle>`, configuration for every style is declared on the
+  interface or as extensions constrained `where TStyle : StateStyle`, and style-specific configuration as extensions
+  constrained `where TStyle : UnmanagedStateStyle` (or `ManagedStateStyle`). The markers are abstract rather than
+  sealed because sealed classes cannot be used as constraints.
+- A state's tag defaults to the field name; `.WithTag(...)` assigns a stable external name (for saves and UGC) instead
+  of an attribute. Tags must be unique among the states declared by one component type.
+- `b.Dependency(x => x.field)` declares a `ComponentRef<T>` field as a dependency accepting components assignable to
+  `T`. Dependencies also declare update ordering.
+- `InstanceLink<T>` fields will be declared the same way (`b.Link(...)`).
+- Message handlers (including updates) are registered explicitly through the component schema builder.
+- Per-prototype constants are ordinary `[Configurable]` properties, handled by the prototype property config exactly as
+  for any other prototype subject. They have no special meaning for, and are not part of, component schemas.
+- Rich configuration belongs in component schema definitions or prototype configuration, not attributes.
 
-The type hierarchy must be reflected from the oldest component base to the concrete type using declared-only member
-enumeration so private base members are retained. Hidden fields are distinct declarations; overridden properties should
-remain the same logical declaration. Conflicting final names or incompatible reconfiguration should fail compilation.
+Rules, as implemented:
 
-This metadata must be discovered and validated without constructing a component. A component constructor consumes
-ordinary DI services and context information, but does not declare or alter its state layout or dependencies.
+- Handles must be **instance fields** declared by the component type or one of its base types, of exactly the declared
+  handle type. Properties are rejected. Expression selectors must directly select a field of the lambda parameter.
+- A nested `Def` can select the outer component's private fields. Each type's definition declares its own private
+  fields, and a derived type's definition may further configure members it can access (e.g. `protected` ones) that a
+  base definition declared: declaring the same field again configures the same entry.
+- The schema lists declarations in order, with the oldest base type's definitions first. Member identity is the
+  declaring type plus field, so same-named fields on a base and derived type are distinct declarations.
+- Undeclared handle fields are not part of the schema. Selecting a private handle in a definition counts as a use, so
+  a private handle that is never declared (nor otherwise read) produces an unused-field warning (CS0414).
+- A nested `Def` in a derived component hides its base's nested `Def` (CS0108), so derived definitions use
+  `internal new sealed class Def`.
+- Invalid declarations fail schema compilation with a `ComponentSchemaException` naming the failing definition.
+
+Schemas are compiled without constructing a component. A component constructor consumes ordinary DI services and
+context information, but does not declare or alter its state layout or dependencies.
 
 ## Component Schema Definitions
 
 A component CLR type's **schema** is compiled from **schema definitions**. Definitions configure information that must
 be known during design, well before any component is instantiated, which is why they are separate classes rather than
-implemented by the component itself. The usual component should need no definition at all; a definition only
-customizes convention-derived declarations (and registers handlers).
+implemented by the component itself. Any component with states, dependencies, or handlers needs a definition, since
+those are only ever declared explicitly (see [Component Member Declarations](#component-member-declarations)).
 
 ```csharp
 public class Mover(IComponentContextInfo ctx) : Component(ctx)
@@ -731,6 +839,19 @@ type, can be passed to the definitions of that type and of each of its base type
   describing the *kind* of builder (with extension methods constrained on them) may be added if a second builder kind
   appears, e.g. to separate component-type defaults from per-prototype configuration. Not needed yet.
 
+### Dependency configuration
+
+- `b.Dependency(x => x.member)` returns a builder over one shared draft per member, so a derived type's definition
+  builds on its base types' configuration: selectors append (searched in order), and modes are transformed in turn.
+- With no `From*()` selector configured, a dependency searches its **siblings** (`SiblingSelector`).
+- Modes: `Required` (a missing match is an error), `Exact` (the type must match exactly, not by assignability), and
+  `Explicit` (never satisfied by a just-in-time component; see below).
+- **Not yet implemented: just-in-time (implicit) dependencies.** A dependency that is not `Explicit` is intended to be
+  satisfiable by synthesizing a component of the dependency type (if concrete) and attaching it where the selector's
+  `IGraphJITSelector.SelectJITEdges` indicates (e.g. as a sibling for `SiblingSelector`, as a child for
+  `ConnectedSelector`). The selectors provide the attachment points, but graph compilation does not synthesize nodes
+  yet, so until it does, `Explicit` has no effect and unmatched dependencies behave as if explicit.
+
 ### Resolution
 
 - `IComponentSchemaDefinitionResolver` collects definitions for a component type by walking its CLR hierarchy from
@@ -738,9 +859,10 @@ type, can be passed to the definitions of that type and of each of its base type
   contravariant registration source must not be used: it would return base definitions a second time, in no
   guaranteed order.
 - `IComponentSchemaResolver` returns the single `IComponentSchema` of a component type (`GetSchema(Type)`).
-  `IComponentSchemaResolver<TComponent>` returns the typed `IComponentSchema<TComponent>` (`GetSchema()`), and is where
-  the initial generic argument for the builder comes from. How resolvers obtain it (likely DI-related) is an
-  implementation detail hidden from consumers, and not yet decided.
+  `IComponentSchemaResolver<TComponent>` returns the typed `IComponentSchema<TComponent>` (`GetSchema()`).
+- The non-generic resolver is the single source: it compiles each schema once per design (cached), obtaining the
+  generic argument for `ComponentSchemaBuilder<TComponent>` through a `MakeGenericMethod` call. The generic resolver is
+  an open-generic registration which delegates to it. Both are hidden from consumers.
 
 ### Precedence
 
@@ -750,7 +872,7 @@ prototype's replayed defaults could incorrectly override explicit configuration 
 
 The preferred precedence is:
 
-1. convention-derived member declarations and defaults;
+1. builder defaults (e.g. field names as state tags, sibling search for dependencies);
 2. schema definitions for component CLR base types, from the oldest base to the concrete type;
 3. schema definitions for the component CLR concrete type;
 4. effective prototype configuration, from the root prototype to the current prototype.
@@ -765,7 +887,7 @@ target parents, children, or siblings, they cannot be resolved while compiling a
 
 The entity-root compilation pipeline should be:
 
-1. Discover effective state, dependency, and configurable declarations for each component CLR type.
+1. Resolve the effective state and dependency declarations of each component CLR type (its schema).
 2. Apply each component CLR type's schema (compiled from its schema definitions, base-to-derived).
 3. Assemble the complete effective component prototype tree, including prototype inheritance.
 4. Apply effective prototype-specific configuration (properties, injection parameters, state initial values).
@@ -802,6 +924,33 @@ add either a graph-wide ready phase after all initialization or explicit initial
 must be acyclic.
 
 Any binding or initialization failure discards the incomplete graph. Once published, handles and layouts are immutable.
+
+### As implemented
+
+Creating an entity from its blueprint (e.g. `blueprint.CreateInstance(container)`) assembles its `ComponentTree`,
+hooked into the entity blueprint's creation handlers by `ComponentGraphConfig` (`ComponentTreeAssembler`):
+
+1. Before the entity is created, a `ComponentContext` (`IComponentContextInfo`: `Prototype`, `Name` (the slot
+   `Identifier`), `Node`, `Tree`) is allocated for every node, and the root's is injected into the entity.
+2. After the entity is created, every other component is constructed top-down (tree pre-order) from its node's
+   compiled blueprint, with its context injected alongside ordinary DI services. Prototype configuration from every
+   layer (properties, parameters, contexts) applies as for any blueprint.
+3. Every resolved dependency's `ComponentRef<T>` field is bound reflectively from the schema's `FieldInfo` (no member
+   discovery). Unsatisfied optional dependencies stay unbound (`IsBound`, `TryGet`; `Component` throws).
+4. `Component.Initialize()` (protected, virtual) runs bottom-up (reverse pre-order).
+5. The tree is published (`IsPublished`), reachable from `Entity.Components` and every component's `Context.Tree`.
+
+Any failure throws a `ComponentAssemblyException` (failing node, stage: construction, binding, or initialization),
+after disposing the `IDisposable` components constructed so far.
+
+Spawning from a compiled registry catalog works the same as from a blueprint (tested by compiling the registry in a
+nested scope, as the simulation's catalog is). The simulation phase itself cannot be entered yet: `SimulationPhase`
+requires a `Metronome` which nothing registers. Note also that `IBlueprintCatalog<T>`'s own lookups (indexer,
+`ContainsKey`, `TryGetValue`) are ambiguous, as it is a dictionary of both typed and untyped blueprints; consumers
+currently need the typed `IReadOnlyDictionary` view.
+
+Not yet done: binding `InstanceState<T>` handles (instance storage is out of scope), and per-stage component objects
+(a tree is currently created per spawned entity, not per stage).
 
 ## Deferred Internals
 
@@ -872,7 +1021,8 @@ most). Options, in order of preference:
 - Spawning is by entity blueprint (from the injected blueprint catalog); new instances are initialized through their
   components' APIs, reached via typed `ComponentKey<T>` paths.
 - Start with one `T[]` per column; all high-performance internals are deferred behind the same surface.
-- Discover and validate declarations during prototype blueprint construction, without constructing components.
+- Declare members explicitly in schema definitions (no reflection-based discovery), and validate them during
+  prototype blueprint construction, without constructing components.
 - Compile DI-registered schema definitions into one schema per component CLR type (base-to-derived, one builder),
   and layer prototype configuration over the schema rather than into it.
 - Compile and resolve components as a complete entity-root graph rather than independent child blueprints.
@@ -885,33 +1035,58 @@ most). Options, in order of preference:
    [Current Prototype Integration](#current-prototype-integration).
 2. Complete component prototype config behavior:
     - ~~construct and expose nested component prototypes~~ (done: `ComponentsConfig<TSubject>`);
-    - compile attachments into an entity-root component graph draft;
-    - define inheritance, removal, replacement, and duplicate-component rules (names are done);
-    - integrate component contexts, instance state, and dependency binding.
-3. Implement inheritance-aware reflection metadata for `InstanceState<T>`, `ComponentRef<T>`, and `[Configurable]`
-   members.
-4. Implement schema compilation: `ComponentSchemaBuilder<TComponent>`, the `IComponentSchemaResolver` implementations,
-   and how they obtain the generic argument (registration, ordering, and the variance model are done).
-5. Define configuration-source precedence between conventions, schema definitions, and prototype configs, including
-   state initial values.
-6. Implement entity-root, multi-pass component blueprint compilation with aggregated validation diagnostics and the
-   dependency/ordering graph.
-7. Define the immutable runtime component context tree and member-binding plans.
-8. Implement top-down construction, post-construction reflective binding, bottom-up initialization, and atomic graph
-   publication/failure behavior.
+    - ~~compile attachments into an entity-root component graph~~ (done: `ComponentGraph`);
+    - ~~define inheritance and duplicate-component rules~~ (done); removal and replacement are deferred;
+    - ~~integrate component contexts and dependency binding~~ (done: `IComponentContextInfo`, `ComponentRef<T>`
+      binding); instance state binding comes with instance storage (step 9).
+3. ~~Declare `InstanceState<T>` and `ComponentRef<T>` members.~~ Done, explicitly through the schema builder rather
+   than by reflection. Per-prototype constants stay ordinary `[Configurable]` prototype properties, outside the schema.
+4. ~~Implement schema compilation: `ComponentSchemaBuilder<TComponent>` and the `IComponentSchemaResolver`
+   implementations.~~ Done.
+5. Define configuration-source precedence between builder defaults, schema definitions, and prototype configs, including
+   state initial values. Partly done: builder defaults, then schema definitions from the oldest base type, form the
+   schema; prototype configuration (properties, parameters, contexts, children) layers over it per node, across the
+   inheritance chain and base layers. State initial values remain.
+6. ~~Implement entity-root, multi-pass component blueprint compilation with aggregated validation diagnostics and the
+   dependency/ordering graph.~~ Done; see [Component Graphs](#component-graphs).
+7. ~~Define the immutable runtime component context tree and member-binding plans.~~ Done (`ComponentGraph`,
+   `ComponentTree`, `IComponentContextInfo`); bindings come from the schema's fields rather than separate plans.
+8. ~~Implement top-down construction, post-construction reflective binding, bottom-up initialization, and atomic graph
+   publication/failure behavior.~~ Done; see [Runtime Construction and Initialization](#runtime-construction-and-initialization).
 9. Implement simple column storage (one `T[]` per column, shared row indexing), `InstanceId` handles with generations,
    and deferred adds/deletes at structural sync.
 10. Implement `Slice`, handle indexers, and `Expose.Read`/`Expose.Write` accessors.
 11. Implement builder-based handler registration (`b.On<T>(...)`, handler shapes, enabled modes) and a naive
     dispatcher: global-scope `Update`/`PostUpdate` passes ordered by dependency edges, initially single-threaded.
 12. Implement enabled flags and effective-enabled computation.
-13. Update `SimLynx.Features.World` (`Transform`, `Mover`) to the new model as the first real consumer.
+13. Update `SimLynx.Features.World` (`Transform`, `Mover`) to the new model as the first real consumer. Its schema
+    definitions declare their states and dependencies, and `WorldModule` registers them, but nothing registers the
+    module yet, and the components still use `protected` handles.
 14. Implement `EntityRef`/`EntityRef<T>`, resolution, declared `InstanceLink<T>` members with weak/cascade behavior,
     `ComponentKey<T>`/`ComponentSlot<T>`, spawn/destroy from blueprints, and naive cascades.
 15. Extend the dispatcher with explicit destinations at enqueue: prototype, entity, and component scopes; the
     `EndOfTick` delivery point; and `Spawned`/`Destroying` lifecycle messages.
 16. Later: parallel scheduling, precomputed routes, reverse link index, levelized propagation.
 17. Later: items under [Deferred Internals](#deferred-internals), generated binders, and compile-time diagnostics.
+
+### Current slice: component graphs and schemas
+
+Goal: entities and their component trees can be compiled and spawned (component objects constructed and bound), with
+basic tests. No instances, storage, scheduling, or messaging.
+
+- **Phase 0 (done):** `ComponentDep<T>` → `ComponentRef<T>`; `Entity.Def` emptied (TODO until the simulation); fixed
+  `FromSiblings()` (used `ConnectedSelector`) and `SiblingSelector.SelectJITEdges` (now the origin's parent).
+- **Phase A (done):** explicit state and dependency declarations (`b.State(...)` / `b.ManagedState(...)` with a
+  style-typed state builder, `b.Dependency(...)`; fields only,
+  no reflection-based discovery), the schema model (`IComponentStateSchema`, `IComponentDependency` with
+  `DependencyType`), `ComponentSchemaBuilder<TComponent>` (sibling selector by default), both resolvers, and
+  `ComponentSchemaException`.
+- **Phase B (done): component graph, one per entity prototype.** See [Component Graphs](#component-graphs).
+  `ComponentsConfig.Apply` is a no-op (children compile structurally, so nothing double-applies with
+  `BasePrototypeConfig`'s replay); the old shells and duplicate `ISystem` were removed. `IComponentContextInfo.Name` is
+  now the slot `Identifier` (Phase C). Just-in-time dependencies remain deferred.
+- **Phase C (done): spawning component trees.** Creating an entity from its blueprint assembles its `ComponentTree`;
+  see [Runtime Construction and Initialization](#runtime-construction-and-initialization).
 
 ## Open Questions
 
@@ -925,7 +1100,4 @@ most). Options, in order of preference:
 - Later: should receivers be able to restrict which scopes they accept?
 - Cross-entity writes remain partially open: are messages plus a possible declared escape hatch sufficient?
 - Should the dependency config offer an `.Unordered()` opt-out from the start?
-- How do the `IComponentSchemaResolver` implementations obtain the generic argument for `ComponentSchemaBuilder<T>`
-  (e.g. open-generic DI registration vs. a cached `MakeGenericMethod`)? Hidden from consumers either way.
-- How should component identity work when multiple components of the same type have no given name?
 - Which dependency relationships, if any, impose initialization order beyond containment order?

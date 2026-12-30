@@ -128,6 +128,55 @@ public class Prototyping
         }
 
         [Fact]
+        public void CreateInstance_WorksThroughTheNonGenericBlueprint()
+        {
+            var prototype = GetPrototype<TestSubject>(Container, OwnPrototypeId);
+            prototype.Property(x => x.RequiredText).ValueFactory = _ => "required";
+            IBlueprint blueprint = prototype.Compile(Container);
+
+            // valid: options for the subject type (or a base of it, as options are contravariant)
+            Assert.IsType<TestSubject>(blueprint.CreateInstance(new BlueprintCreateRequest<TestSubject>(Container)));
+            Assert.IsType<TestSubject>(blueprint.CreateInstance(new BlueprintCreateRequest<object>(Container)));
+
+            // invalid: options for an unrelated subject type
+            Assert.Throws<ArgumentException>(() =>
+                blueprint.CreateInstance(new BlueprintCreateRequest<string>(Container))
+            );
+        }
+
+        [Fact]
+        public void Compile_AppliesBaseLayersBeforeOwnConfig()
+        {
+            var layer = GetPrototype<TestSubject>(Container, BasePrototypeId);
+            layer.Property(x => x.RequiredText).ValueFactory = _ => "required";
+            layer.Property(x => x.Text).ValueFactory = _ => "layer";
+            var prototype = GetPrototype<DerivedTestSubject>(Container, DerivedTypePrototypeId);
+            prototype.Property(x => x.Text).Configure((value, _) => value + "-own");
+
+            var blueprint = prototype.Compile(new BlueprintCompileRequest(Container) { BaseLayers = [layer] });
+            var subject = blueprint.CreateInstance(Container);
+
+            // valid: the layer applies like a base, but is not one
+            Assert.Equal("layer-own", subject.Text);
+            Assert.Null(prototype.Base);
+        }
+
+        [Fact]
+        public void Compile_RejectsInvalidBaseLayers()
+        {
+            var prototype = GetPrototype<TestSubject>(Container, OwnPrototypeId);
+            var derived = GetPrototype<DerivedTestSubject>(Container, DerivedTypePrototypeId);
+
+            // invalid: the prototype itself, or a layer for a more derived subject
+            Assert.Throws<ArgumentException>(() =>
+                prototype.Compile(new BlueprintCompileRequest(Container) { BaseLayers = [prototype] })
+            );
+            Assert.Throws<ArgumentException>(() =>
+                prototype.Compile(new BlueprintCompileRequest(Container) { BaseLayers = [derived] })
+            );
+        }
+
+        [Fact]
         public void Compile_AppliesInheritedSlotWhenDerivedHasNotResolvedIt()
         {
             var basePrototype = GetPrototype<TestSubject>(Container, BasePrototypeId);

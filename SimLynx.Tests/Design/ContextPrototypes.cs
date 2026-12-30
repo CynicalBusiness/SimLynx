@@ -141,12 +141,15 @@ public class ContextPrototypes(Prototyping.Fixture fixture) : IClassFixture<Prot
     public void Compile_ContextsResolveInPriorityOrderWithFinalDependencies()
     {
         var basePrototype = CreatePrototype(BaseId);
-        // configured first, but lower priority, so it resolves after palette, across the whole chain
+        // configured first, but lower priority, so it resolves after palette, across the whole chain; a context
+        // value's build starts fresh, so it reaches up to the prototype's build for the palette
         basePrototype.Context<Theme>().Config.ValueFactory = context => new Theme
         {
-            Name = ((IBlueprintInstanceConfig)context!).Context.TryGetValue<Palette>(out var palette)
-                ? $"{palette.Primary}/{palette.Accent}"
-                : "missing",
+            Name =
+                ((IBlueprintInstanceConfig)context!).Context.TryGetValue<PrototypeContext>(out var level)
+                && level.Owner!.Context.TryGetValue<Palette>(out var palette)
+                    ? $"{palette.Primary}/{palette.Accent}"
+                    : "missing",
         };
         basePrototype.Context<Palette>().Property(x => x.Primary).ValueFactory = _ => "red";
 

@@ -29,12 +29,7 @@ public sealed class SiblingSelector : IGraphJITSelector
     /// <inheritdoc/>
     public IEnumerable<GraphAddress> SelectJITEdges(GraphAddress origin)
     {
-        // the new parent is the origin itself when selecting JIT siblings.
-        if (origin.Graph is not ITreeGraph treeGraph || !treeGraph.TryGetParent(origin, out var parent))
-        {
-            return [];
-        }
-
-        return treeGraph.GetChildren(parent).Where(child => child != origin);
+        // a new sibling is attached to the origin's parent; the root has no parent, so it can have no siblings
+        return origin.Graph is ITreeGraph treeGraph && treeGraph.TryGetParent(origin, out var parent) ? [parent] : [];
     }
 }

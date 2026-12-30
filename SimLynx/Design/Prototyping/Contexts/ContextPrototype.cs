@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Autofac;
-using SimLynx.Core.Collections;
 using SimLynx.Design.Prototyping.Blueprints;
 
 namespace SimLynx.Design.Prototyping.Contexts;
@@ -138,22 +137,15 @@ public class ContextPrototype<TContext>(
             );
         }
 
-        // the context value gets its own, isolated build: its draft context starts with a copy of the parent's
-        // context (so it may depend on other, already-resolved contexts), minus entries which describe the parent's
-        // own subject, and is discarded once the value is built
+        // the context value gets its own, isolated build, discarded once the value is built: its context starts
+        // fresh, nested within the parent's build, which it can reach up to (see PrototypeContext.Owner)
         IBlueprintInstanceConfig? buildConfig = null;
         var draft = new Blueprint<TContext>.Draft(
             prototype,
             parentBuilder.Container,
             instanceConfig => existing ?? CreateValue(prototype, config, instanceConfig)
-        )
-        {
-            Context = new TypedDictionary<IBlueprintContext>(parentBuilder.Context),
-        };
-        foreach (var key in ParentOnlyContexts)
-        {
-            draft.Context.Remove(key);
-        }
+        );
+        PrototypeContext.BeginFrom(draft, parentBuilder);
         draft.PreCreateHandlers.Add(instanceConfig => buildConfig = instanceConfig);
 
         config.ApplyLocal(draft);
@@ -165,14 +157,6 @@ public class ContextPrototype<TContext>(
                 $"Value configurations of {prototype} must produce a non-null {typeof(TContext)}."
             );
     }
-
-    // context entries describing the parent's own subject, which must not leak into a context value's build
-    private static readonly Type[] ParentOnlyContexts =
-    [
-        typeof(InjectionConfig),
-        typeof(PrototypeContext),
-        typeof(AppliedContextPrototypes),
-    ];
 
     private static TContext CreateValue(
         IPrototype prototype,

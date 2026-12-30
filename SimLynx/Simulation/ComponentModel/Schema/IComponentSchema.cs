@@ -14,9 +14,16 @@ public interface IComponentSchema
     public Type ComponentType { get; }
 
     /// <summary>
-    /// The dependencies of this component type on other component types.
+    /// The states declared by the schema definitions of this component type, in declaration order (the definitions of
+    /// the oldest base type first).
     /// </summary>
-    public IReadOnlyCollection<IComponentDependency> Dependencies { get; }
+    public IReadOnlyList<IComponentStateSchema> States { get; }
+
+    /// <summary>
+    /// The dependencies declared by the schema definitions of this component type on other component types, in
+    /// declaration order (the definitions of the oldest base type first).
+    /// </summary>
+    public IReadOnlyList<IComponentDependency> Dependencies { get; }
 }
 
 /// <summary>

@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using SimLynx.Design.Prototyping;
 using SimLynx.Design.Prototyping.Blueprints;
+using SimLynx.Simulation.ComponentModel.Graphs;
 
 namespace SimLynx.Simulation.ComponentModel.Prototyping;
 
@@ -114,6 +115,31 @@ public static class ComponentsConfig
 }
 
 /// <summary>
+/// Prototype config which holds the child components of a component prototype.
+/// </summary>
+public interface IComponentsConfig : IPrototypeConfigMap<IComponentPrototype>
+{
+    /// <summary>
+    /// The child component prototypes attached by this config (not including inherited ones), ordered by slot name.
+    /// </summary>
+    /// <remarks>
+    /// A child is attached once its config exists, e.g. after <see cref="Get{TComponent}(string?)"/> or any
+    /// configuration of it; merely looking up a slot does not attach it.
+    /// </remarks>
+    public IEnumerable<IComponentPrototype> AttachedComponents { get; }
+
+    /// <summary>
+    /// Gets the prototype of the child <typeparamref name="TComponent"/> component with the optional
+    /// <paramref name="givenName"/>, attaching it if necessary.
+    /// </summary>
+    /// <typeparam name="TComponent">The type of the child component.</typeparam>
+    /// <param name="givenName">The given name of the child component, if any.</param>
+    /// <returns>The child component prototype.</returns>
+    public ComponentPrototype<TComponent> Get<TComponent>(string? givenName = null)
+        where TComponent : Component;
+}
+
+/// <summary>
 /// Prototype config which holds the child components of a <typeparamref name="TSubject"/> component prototype.
 /// </summary>
 /// <remarks>
@@ -121,7 +147,7 @@ public static class ComponentsConfig
 /// config.
 /// </remarks>
 /// <typeparam name="TSubject">The type of the (parent) component being configured.</typeparam>
-public class ComponentsConfig<TSubject> : PrototypeConfigBase<TSubject>, IPrototypeConfigMap<IComponentPrototype>
+public class ComponentsConfig<TSubject> : PrototypeConfigBase<TSubject>, IComponentsConfig
     where TSubject : Component
 {
     private readonly SlotMap slots;
@@ -147,31 +173,41 @@ public class ComponentsConfig<TSubject> : PrototypeConfigBase<TSubject>, IProtot
     /// <inheritdoc/>
     public IEnumerable<IComponentPrototype> CurrentSlots => slots.CurrentSlots;
 
-    /// <summary>
-    /// Gets the prototype of the child <typeparamref name="TComponent"/> component with the optional
-    /// <paramref name="givenName"/>, creating it if necessary.
-    /// </summary>
-    /// <typeparam name="TComponent">The type of the child component.</typeparam>
-    /// <param name="givenName">The given name of the child component, if any.</param>
-    /// <returns>The child component prototype.</returns>
+    /// <inheritdoc/>
+    public IEnumerable<IComponentPrototype> AttachedComponents =>
+        slots
+            .ConfiguredSlots.OrderBy(slot => (string)slot.Name.Specifier, StringComparer.Ordinal)
+            .ThenBy(slot => (string)slot.Name.Qualifier, StringComparer.Ordinal);
+
+    /// <inheritdoc/>
     public ComponentPrototype<TComponent> Get<TComponent>(string? givenName = null)
         where TComponent : Component
     {
-        return (ComponentPrototype<TComponent>)this[ComponentsConfig.GetComponentName<TComponent>(givenName)]!;
+        var prototype = (ComponentPrototype<TComponent>)this[ComponentsConfig.GetComponentName<TComponent>(givenName)]!;
+        _ = prototype.Config; // attaches the child
+        return prototype;
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Child components are not applied to their parent's blueprint like other configs. Instead, when applied within
+    /// an entity's build (directly, or in a child component's build nested within it), this contributes the attached
+    /// children to the node being built in the entity's component graph draft, reached through
+    /// <see cref="PrototypeContext.Root"/>. Otherwise (e.g. when compiling a component prototype on its own), it does
+    /// nothing.
+    /// </remarks>
     public override bool Apply(IBlueprintBuilder<TSubject> builder)
     {
         ArgumentNullException.ThrowIfNull(builder, nameof(builder));
 
-        if (!slots.ConfiguredSlots.Any())
+        if (ComponentGraphDraft.Find(builder)?.GetNode(builder) is not { } node)
         {
             return false;
         }
 
-        // TODO stub: compile child components into the entity-root component graph draft
-        throw new NotImplementedException();
+        var attached = AttachedComponents.ToList();
+        node.AddChildren(attached);
+        return attached.Count > 0;
     }
 
     /// <inheritdoc/>

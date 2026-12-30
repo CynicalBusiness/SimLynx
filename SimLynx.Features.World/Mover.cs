@@ -12,7 +12,7 @@ public class Mover(IComponentContextInfo ctx) : Component(ctx)
     /// <summary>
     /// The transform this mover will move.
     /// </summary>
-    protected readonly ComponentDep<Transform> transform;
+    protected readonly ComponentRef<Transform> transform;
 
     /// <summary>
     /// State for the current local velocity, in units per second, applied to the position of the transform.
@@ -30,6 +30,8 @@ public class Mover(IComponentContextInfo ctx) : Component(ctx)
         public override void Configure(IComponentSchemaBuilder<Mover> builder)
         {
             builder.Dependency(x => x.transform).Explicit().Required();
+            builder.State(x => x.velocity);
+            builder.State(x => x.acceleration);
         }
     }
 }

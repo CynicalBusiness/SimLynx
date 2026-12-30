@@ -13,6 +13,12 @@ internal class ComponentSchemasModule : Module
             .RegisterType<ComponentSchemaDefinitionResolver>()
             .As<IComponentSchemaDefinitionResolver>()
             .InstancePerDesign();
-        // TODO IComponentSchemaResolver / IComponentSchemaResolver<TComponent> implementations
+
+        // one schema per component type per design; the generic resolver delegates to the shared non-generic one
+        builder.RegisterType<ComponentSchemaResolver>().As<IComponentSchemaResolver>().InstancePerDesign();
+        builder
+            .RegisterGeneric(typeof(ComponentSchemaResolver<>))
+            .As(typeof(IComponentSchemaResolver<>))
+            .InstancePerDesign();
     }
 }

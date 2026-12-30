@@ -15,30 +15,59 @@ public static class ComponentSchemaExtensions
         where TComponent : Component
     {
         /// <summary>
-        /// Declares a dependency on another component type or interface.
+        /// Declares a <see cref="ComponentRef{T}"/> field as a dependency on another component type or interface.
         /// </summary>
         /// <typeparam name="TDependency">The type of the dependency.</typeparam>
-        /// <param name="selector">An expression selecting the component reference field or property.</param>
+        /// <param name="selector">An expression directly selecting the component reference field.</param>
         /// <returns>A builder for configuring the dependency.</returns>
-        /// <exception cref="ArgumentException">
-        /// If <paramref name="selector"/> does not directly select a field or property.
-        /// </exception>
+        /// <exception cref="ArgumentException">If <paramref name="selector"/> does not directly select a field.</exception>
         public IComponentDependencyBuilder<TDependency> Dependency<TDependency>(
-            Expression<Func<TComponent, ComponentDep<TDependency>>> selector
+            Expression<Func<TComponent, ComponentRef<TDependency>>> selector
+        ) => @this.Dependency<TDependency>(GetSelectedField(selector));
+
+        /// <summary>
+        /// Declares an <see cref="InstanceState{TValue}"/> field as an unmanaged state of the component: the expected,
+        /// fast path.
+        /// </summary>
+        /// <typeparam name="TValue">The unmanaged type of the state value.</typeparam>
+        /// <param name="selector">An expression directly selecting the state field.</param>
+        /// <returns>A builder for configuring the state.</returns>
+        /// <exception cref="ArgumentException">If <paramref name="selector"/> does not directly select a field.</exception>
+        public IComponentStateBuilder<TValue, UnmanagedStateStyle> State<TValue>(
+            Expression<Func<TComponent, InstanceState<TValue>>> selector
+        )
+            where TValue : unmanaged => @this.State<TValue>(GetSelectedField(selector));
+
+        /// <summary>
+        /// Declares an <see cref="InstanceState{TValue}"/> field as a managed state of the component: the escape hatch
+        /// for values which cannot be unmanaged.
+        /// </summary>
+        /// <typeparam name="TValue">The type of the state value.</typeparam>
+        /// <param name="selector">An expression directly selecting the state field.</param>
+        /// <returns>A builder for configuring the state.</returns>
+        /// <exception cref="ArgumentException">If <paramref name="selector"/> does not directly select a field.</exception>
+        public IComponentStateBuilder<TValue, ManagedStateStyle> ManagedState<TValue>(
+            Expression<Func<TComponent, InstanceState<TValue>>> selector
+        )
+            where TValue : notnull => @this.ManagedState<TValue>(GetSelectedField(selector));
+    }
+
+    private static FieldInfo GetSelectedField(LambdaExpression selector)
+    {
+        ArgumentNullException.ThrowIfNull(selector, nameof(selector));
+
+        if (
+            selector.Body is not MemberExpression { Member: FieldInfo field } memberExpr
+            || memberExpr.Expression != selector.Parameters[0]
         )
         {
-            ArgumentNullException.ThrowIfNull(selector, nameof(selector));
-
-            if (selector.Body is not MemberExpression { Member: FieldInfo or PropertyInfo } memberExpr)
-            {
-                throw new ArgumentException(
-                    $"The selector must directly select a field or property, but was '{selector}'.",
-                    nameof(selector)
-                );
-            }
-
-            return @this.Dependency<TDependency>(memberExpr.Member);
+            throw new ArgumentException(
+                $"The selector must directly select a field of the component, but was '{selector}'.",
+                nameof(selector)
+            );
         }
+
+        return field;
     }
 
     extension<TDependency>(IComponentDependencyBuilder<TDependency> @this)
@@ -148,7 +177,7 @@ public static class ComponentSchemaExtensions
         /// <returns>The builder instance.</returns>
         public IComponentDependencyBuilder<TDependency> FromSiblings()
         {
-            return @this.From(ConnectedSelector.Instance);
+            return @this.From(SiblingSelector.Instance);
         }
     }
 

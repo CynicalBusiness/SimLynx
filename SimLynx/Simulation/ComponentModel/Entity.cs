@@ -30,12 +30,16 @@ public class Entity(IComponentContextInfo ctx) : Component(ctx)
     /// </summary>
     protected readonly InstanceState<Guid> entityId;
 
+    /// <summary>
+    /// The components of this entity, including itself as the root.
+    /// </summary>
+    public ComponentTree Components => Context.Tree;
+
     internal sealed class Def : ComponentSchemaDefinition<Entity>
     {
         public override void Configure(IComponentSchemaBuilder<Entity> builder)
         {
-            // TODO stub
-            throw new NotImplementedException();
+            // TODO populate once the simulation itself (instances, identity, messaging) is implemented
         }
     }
 }

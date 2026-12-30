@@ -9,6 +9,15 @@ namespace SimLynx.Design.Prototyping.Blueprints;
 public interface IBlueprintBuilder
 {
     /// <summary>
+    ///     The prototype whose blueprint is being built.
+    /// </summary>
+    /// <remarks>
+    ///     Configs applied from elsewhere (such as a base prototype's configs, replayed into a derived prototype's
+    ///     builder) can use this to tell which prototype is actually being compiled.
+    /// </remarks>
+    public IPrototype Prototype { get; }
+
+    /// <summary>
     ///     Base context for the blueprint.
     /// </summary>
     public ITypedDictionary<IBlueprintContext> Context { get; }

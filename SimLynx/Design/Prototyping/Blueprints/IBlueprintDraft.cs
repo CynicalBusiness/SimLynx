@@ -13,6 +13,9 @@ public interface IBlueprintDraft<TSubject>
         IBlueprintCompileOptions<TSubject>,
         IMergeable<IBlueprintOptions>
 {
+    /// <inheritdoc cref="IBlueprintBuilder.Prototype"/>
+    public new IPrototype Prototype { get; }
+
     /// <inheritdoc cref="IBlueprintInstanceOptions{TSubject}.PreCreateHandlers"/>
     public new List<BlueprintConfigAction> PreCreateHandlers { get; }
 

@@ -150,6 +150,19 @@ public class Blueprint<TSubject>(IBlueprintCompileOptions<TSubject> options) : I
         /// <inheritdoc/>
         public Blueprint<TSubject> Build()
         {
+            // build every context draft before replacing any, so drafts may still reach each other while building
+            var drafts = Context.Where(entry => entry.Value is IBlueprintContextDraft).ToList();
+            var built = drafts.Select(entry => (entry.Key, Value: ((IBlueprintContextDraft)entry.Value).Build(this)));
+            foreach (var (key, value) in built.ToList())
+            {
+                IDictionary<Type, IBlueprintContext> entries = Context;
+                entries.Remove(key);
+                if (value is not null)
+                {
+                    entries[value.GetType()] = value;
+                }
+            }
+
             return new Blueprint<TSubject>(this);
         }
 

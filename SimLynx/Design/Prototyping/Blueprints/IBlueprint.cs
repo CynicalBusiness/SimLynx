@@ -1,3 +1,6 @@
+using System;
+using SimLynx.Core.Collections;
+
 namespace SimLynx.Design.Prototyping.Blueprints;
 
 /// <summary>
@@ -10,6 +13,11 @@ public interface IBlueprint
     ///     The prototype this blueprint was compiled from.
     /// </summary>
     public IPrototype Prototype { get; }
+
+    /// <summary>
+    ///     The context compiled into this blueprint, shared with every instance it creates.
+    /// </summary>
+    public IReadOnlyTypedDictionary<IBlueprintContext> Context { get; }
 
     /// <summary>
     ///     Creates a new instance from this blueprint.
@@ -35,5 +43,20 @@ public interface IBlueprint<out TSubject> : IBlueprint
     /// <returns>A new instance of <typeparamref name="TSubject"/>.</returns>
     public TSubject CreateInstance(IBlueprintCreateOptions<TSubject> options);
 
-    object? IBlueprint.CreateInstance(IBlueprintCreateOptions options) => CreateInstance(options);
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">
+    ///     If <paramref name="options"/> are not options to create a <typeparamref name="TSubject"/>.
+    /// </exception>
+    object? IBlueprint.CreateInstance(IBlueprintCreateOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options, nameof(options));
+
+        // note: the typed overload must be called explicitly; with untyped options, this would call itself
+        return options is IBlueprintCreateOptions<TSubject> typedOptions
+            ? CreateInstance(typedOptions)
+            : throw new ArgumentException(
+                $"Options for {options.SubjectType} cannot create an instance of {typeof(TSubject)}.",
+                nameof(options)
+            );
+    }
 }
