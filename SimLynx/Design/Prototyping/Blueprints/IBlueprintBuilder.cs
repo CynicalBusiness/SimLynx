@@ -20,7 +20,7 @@ public interface IBlueprintBuilder
     /// <summary>
     ///     Base context for the blueprint.
     /// </summary>
-    public ITypedDictionary<IBlueprintContext> Context { get; }
+    public ITypedDictionary<IBlueprintContext?> Context { get; }
 
     /// <summary>
     ///     The container of the compilation this builder is part of.

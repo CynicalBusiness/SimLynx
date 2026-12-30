@@ -7,7 +7,6 @@ using SimLynx.Design.Prototyping;
 using SimLynx.Design.Prototyping.Blueprints;
 using SimLynx.Design.Prototyping.Properties;
 using SimLynx.Simulation.ComponentModel;
-using SimLynx.Simulation.ComponentModel.Graphs;
 using SimLynx.Simulation.ComponentModel.Prototyping;
 using SimLynx.Simulation.ComponentModel.Schema;
 using SimLynx.Testing;

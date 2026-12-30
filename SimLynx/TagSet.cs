@@ -63,7 +63,7 @@ public class TagSet : ITagSet
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
     /// <inheritdoc/>
-    public bool Equals(ITagSet other)
+    public bool Equals(ITagSet? other)
     {
         if (other is null)
         {
@@ -74,7 +74,7 @@ public class TagSet : ITagSet
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object obj)
+    public override bool Equals(object? obj)
     {
         return obj is ITagSet other && Equals(other);
     }

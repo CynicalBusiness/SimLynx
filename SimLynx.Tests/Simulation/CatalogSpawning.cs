@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Linq;
 using Autofac;
 using SimLynx.Design;
@@ -36,9 +35,7 @@ public class CatalogSpawning(CatalogSpawning.Fixture fixture) : IClassFixture<Ca
         // compiled as the simulation's catalog is, in a nested scope; through the typed view, as IBlueprintCatalog<T> is
         // also a dictionary of untyped blueprints, so its own lookups are ambiguous
         using var scope = Container.BeginLifetimeScope();
-        IReadOnlyDictionary<Identifier, IBlueprint<Entity>> catalog = registry.Compile(
-            new BlueprintCompileRequest(scope)
-        );
+        var catalog = registry.Compile(new BlueprintCompileRequest(scope));
 
         // abstract prototypes are not compiled into the catalog
         Assert.False(catalog.ContainsKey(Symbol.For("critter")));

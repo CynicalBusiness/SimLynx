@@ -83,7 +83,7 @@ public class ContextPrototypes(Prototyping.Fixture fixture) : IClassFixture<Prot
         prototype.Context<Palette>().Property(x => x.Accent).ValueFactory = _ => "green";
 
         var provided = new Palette { Primary = "caller" };
-        var context = new TypedDictionary<IBlueprintContext>();
+        var context = new TypedDictionary<IBlueprintContext?>();
         context.Set(provided);
 
         var blueprint =
@@ -107,7 +107,7 @@ public class ContextPrototypes(Prototyping.Fixture fixture) : IClassFixture<Prot
         // setting a value factory resets the context
         derivedPrototype.Context<Palette>().Config.ValueFactory = _ => new Palette { Primary = "fresh" };
 
-        var context = new TypedDictionary<IBlueprintContext>();
+        var context = new TypedDictionary<IBlueprintContext?>();
         context.Set(new Palette { Primary = "caller", Accent = "caller" });
         var blueprint =
             (Blueprint<TestSubject>)
@@ -176,7 +176,7 @@ public class ContextPrototypes(Prototyping.Fixture fixture) : IClassFixture<Prot
                 }
             );
 
-        var context = new TypedDictionary<IBlueprintContext>();
+        var context = new TypedDictionary<IBlueprintContext?>();
         context.Set(new InjectionConfig([marker]));
         var blueprint =
             (Blueprint<TestSubject>)

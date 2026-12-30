@@ -1,4 +1,5 @@
 using Autofac;
+using SimLynx.Core;
 using SimLynx.Core.Hooks;
 using SimLynx.Core.Phasing;
 using SimLynx.Simulation.ComponentModel;
@@ -14,6 +15,14 @@ internal class SimulationModule : Module
         builder.RegisterPhase<SimulationPhase>();
 
         builder.RegisterModule<ComponentModelModule>();
+
+        builder
+            .Register(_ => new Metronome(SimulationPhase.DefaultTickRate, ConcurrentHookDeliveryStrategy.Default)
+            {
+                Name = SimulationPhase.METRONOME_NAME,
+            })
+            .AsSelf()
+            .InstancePerSimulation();
 
         builder
             .RegisterHook<OnSimulationUpdate>()

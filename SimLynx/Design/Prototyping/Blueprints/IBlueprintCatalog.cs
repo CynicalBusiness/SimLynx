@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using System.Linq;
+using System.Diagnostics.CodeAnalysis;
 
 namespace SimLynx.Design.Prototyping.Blueprints;
 
@@ -12,30 +12,41 @@ public interface IBlueprintCatalog : IReadOnlyDictionary<Identifier, IBlueprint>
 ///     A catalog of blueprints for creating <typeparamref name="TSubject"/> subjects.
 /// </summary>
 /// <typeparam name="TSubject">The type of the subject blueprints in this catalog will create.</typeparam>
-public interface IBlueprintCatalog<TSubject> : IBlueprintCatalog, IReadOnlyDictionary<Identifier, IBlueprint<TSubject>>
+public interface IBlueprintCatalog<TSubject> : IBlueprintCatalog
 {
-    IBlueprint IReadOnlyDictionary<Identifier, IBlueprint>.this[Identifier id] =>
-        ((IReadOnlyDictionary<Identifier, IBlueprint<TSubject>>)this)[id];
+    /// <summary>
+    ///    Gets the blueprint for the given prototype <paramref name="id"/>.
+    /// </summary>
+    /// <inheritdoc cref="IReadOnlyDictionary{Identifier,IBlueprint}.this[Identifier]"/>
+    public new IBlueprint<TSubject> this[Identifier id] { get; }
 
-    bool IReadOnlyDictionary<Identifier, IBlueprint>.TryGetValue(Identifier key, out IBlueprint value)
+    IBlueprint IReadOnlyDictionary<Identifier, IBlueprint>.this[Identifier key] => this[key];
+
+    /// <summary>
+    ///     Tries to get the blueprint for the given prototype <paramref name="id"/>.
+    /// </summary>
+    /// <inheritdoc cref="IReadOnlyDictionary{Identifier,IBlueprint}.TryGetValue"/>
+    public bool TryGet(Identifier id, [MaybeNullWhen(false)] out IBlueprint<TSubject> blueprint);
+
+    bool IReadOnlyDictionary<Identifier, IBlueprint>.TryGetValue(
+        Identifier key,
+        [MaybeNullWhen(false)] out IBlueprint value
+    )
     {
-        if (((IReadOnlyDictionary<Identifier, IBlueprint<TSubject>>)this).TryGetValue(key, out var blueprint))
+        if (TryGet(key, out var blueprint))
         {
             value = blueprint;
             return true;
         }
 
-        value = null!;
+        value = null;
         return false;
     }
 
-    IEnumerator<KeyValuePair<Identifier, IBlueprint>> IEnumerable<
-        KeyValuePair<Identifier, IBlueprint>
-    >.GetEnumerator() =>
-        ((IReadOnlyDictionary<Identifier, IBlueprint<TSubject>>)this)
-            .Select(kvp => new KeyValuePair<Identifier, IBlueprint>(kvp.Key, kvp.Value))
-            .GetEnumerator();
-
-    IEnumerable<IBlueprint> IReadOnlyDictionary<Identifier, IBlueprint>.Values =>
-        ((IReadOnlyDictionary<Identifier, IBlueprint<TSubject>>)this).Values.Cast<IBlueprint>();
+    /// <summary>
+    ///     The blueprints in this catalog.
+    /// </summary>
+    /// <inheritdoc cref="IReadOnlyDictionary{Identifier,IBlueprint}.Values"/>
+    public new IEnumerable<IBlueprint<TSubject>> Values { get; }
+    IEnumerable<IBlueprint> IReadOnlyDictionary<Identifier, IBlueprint>.Values => Values;
 }

@@ -19,9 +19,9 @@ namespace SimLynx.Design.Prototyping;
 ///     The context is also provided as an injection parameter to the subject created by the blueprint.
 ///     </para>
 /// </remarks>
-/// <param name="prototype">The prototype whose blueprint is being built at this level.</param>
-/// <param name="context">The blueprint context of this level.</param>
-public sealed record class PrototypeContext(IPrototype prototype, IReadOnlyTypedDictionary<IBlueprintContext> context)
+/// <param name="Prototype">The prototype whose blueprint is being built at this level.</param>
+/// <param name="Context">The blueprint context of this level.</param>
+public sealed record class PrototypeContext(IPrototype Prototype, IReadOnlyTypedDictionary<IBlueprintContext?> Context)
     : IBlueprintContext
 {
     /// <summary>
@@ -100,7 +100,7 @@ public sealed record class PrototypeContext(IPrototype prototype, IReadOnlyTyped
     /// <summary>
     ///     The prototype whose blueprint is being built at this level.
     /// </summary>
-    public IPrototype Prototype { get; init; } = prototype ?? throw new ArgumentNullException(nameof(prototype));
+    public IPrototype Prototype { get; } = Prototype ?? throw new ArgumentNullException(nameof(Prototype));
 
     /// <summary>
     ///     The blueprint context of this level.
@@ -109,8 +109,8 @@ public sealed record class PrototypeContext(IPrototype prototype, IReadOnlyTyped
     ///     Allows nested levels to reach up to the context of the levels they are nested within. It is read-only here:
     ///     only the builder of a level modifies its context.
     /// </remarks>
-    public IReadOnlyTypedDictionary<IBlueprintContext> Context { get; init; } =
-        context ?? throw new ArgumentNullException(nameof(context));
+    public IReadOnlyTypedDictionary<IBlueprintContext?> Context { get; } =
+        Context ?? throw new ArgumentNullException(nameof(Context));
 
     /// <summary>
     ///     The base prototype which most immediately configured this object, if any.

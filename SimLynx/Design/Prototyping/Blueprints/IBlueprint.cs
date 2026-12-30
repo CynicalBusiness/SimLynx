@@ -17,7 +17,7 @@ public interface IBlueprint
     /// <summary>
     ///     The context compiled into this blueprint, shared with every instance it creates.
     /// </summary>
-    public IReadOnlyTypedDictionary<IBlueprintContext> Context { get; }
+    public IReadOnlyTypedDictionary<IBlueprintContext?> Context { get; }
 
     /// <summary>
     ///     Creates a new instance from this blueprint.

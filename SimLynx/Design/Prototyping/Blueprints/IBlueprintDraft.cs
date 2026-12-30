@@ -28,7 +28,7 @@ public interface IBlueprintDraft<TSubject>
     IReadOnlyCollection<BlueprintSubjectAction<TSubject>> IBlueprintInstanceOptions<TSubject>.PostCreateHandlers =>
         PostCreateHandlers;
 
-    IReadOnlyTypedDictionary<IBlueprintContext> IBlueprintOptions.Context =>
+    IReadOnlyTypedDictionary<IBlueprintContext?> IBlueprintOptions.Context =>
         ((IBlueprintBuilder<TSubject>)this).Context;
 
     void IBlueprintBuilder.ConfigurePreCreate(BlueprintConfigAction preCreateHandler)

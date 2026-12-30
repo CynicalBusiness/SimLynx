@@ -27,8 +27,8 @@ public class BlueprintCompileRequest(IComponentContext container)
     ///     prototypes). Immutable values (such as records) are recommended: mutable values may be modified in place
     ///     by prototypes or blueprints, so callers should pass a clone if that is not intended.
     /// </remarks>
-    public IReadOnlyTypedDictionary<IBlueprintContext> Context { get; init; } =
-        TypedDictionary<IBlueprintContext>.Readonly.Empty;
+    public IReadOnlyTypedDictionary<IBlueprintContext?> Context { get; init; } =
+        TypedDictionary<IBlueprintContext?>.Readonly.Empty;
 
     /// <summary>
     ///     The level this compilation is nested within, if any; <see langword="null"/> for a top-level compilation.

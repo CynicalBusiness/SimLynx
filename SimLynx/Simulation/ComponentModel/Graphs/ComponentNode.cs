@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using SimLynx.Core.NodeGraphs;
 using SimLynx.Design.Prototyping.Blueprints;
 using SimLynx.Simulation.ComponentModel.Prototyping;

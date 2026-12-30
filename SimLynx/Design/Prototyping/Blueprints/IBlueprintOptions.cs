@@ -11,7 +11,7 @@ public interface IBlueprintOptions
     /// <summary>
     ///     Per-instance context options.
     /// </summary>
-    public IReadOnlyTypedDictionary<IBlueprintContext> Context { get; }
+    public IReadOnlyTypedDictionary<IBlueprintContext?> Context { get; }
 
     /// <summary>
     ///     The concrete type of subject being built.

@@ -22,7 +22,7 @@ public class Blueprint<TSubject>(IBlueprintCompileOptions<TSubject> options) : I
     private readonly BlueprintConfigAction[] preCreateHandlers = [.. options.PreCreateHandlers];
     private readonly BlueprintSubjectAction<TSubject>[] postCreateHandlers = [.. options.PostCreateHandlers];
     private readonly BlueprintSubjectFactory<TSubject> subjectFactory = options.SubjectFactory;
-    private readonly TypedDictionary<IBlueprintContext>.Readonly context = new TypedDictionary<IBlueprintContext>(
+    private readonly TypedDictionary<IBlueprintContext?>.Readonly context = new TypedDictionary<IBlueprintContext?>(
         options.Context
     ).AsReadOnly();
 
@@ -30,7 +30,7 @@ public class Blueprint<TSubject>(IBlueprintCompileOptions<TSubject> options) : I
     ///     The compiled (compile-time) context of this blueprint, which is merged into each instance's context before
     ///     any handlers run.
     /// </summary>
-    public IReadOnlyTypedDictionary<IBlueprintContext> Context => context;
+    public IReadOnlyTypedDictionary<IBlueprintContext?> Context => context;
 
     /// <inheritdoc/>
     public IPrototype Prototype { get; } = options.Prototype;
@@ -79,7 +79,7 @@ public class Blueprint<TSubject>(IBlueprintCompileOptions<TSubject> options) : I
         public IComponentContext Container { get; init; } = container;
 
         /// <inheritdoc/>
-        public ITypedDictionary<IBlueprintContext> Context { get; init; } = new TypedDictionary<IBlueprintContext>();
+        public ITypedDictionary<IBlueprintContext?> Context { get; init; } = new TypedDictionary<IBlueprintContext?>();
 
         /// <inheritdoc/>
         public IPrototype Prototype { get; } = prototype;
@@ -123,7 +123,7 @@ public class Blueprint<TSubject>(IBlueprintCompileOptions<TSubject> options) : I
         }
 
         /// <inheritdoc/>
-        public ITypedDictionary<IBlueprintContext> Context { get; init; } = new TypedDictionary<IBlueprintContext>();
+        public ITypedDictionary<IBlueprintContext?> Context { get; init; } = new TypedDictionary<IBlueprintContext?>();
 
         /// <inheritdoc/>
         public IPrototype Prototype { get; } = prototype;
@@ -152,10 +152,10 @@ public class Blueprint<TSubject>(IBlueprintCompileOptions<TSubject> options) : I
         {
             // build every context draft before replacing any, so drafts may still reach each other while building
             var drafts = Context.Where(entry => entry.Value is IBlueprintContextDraft).ToList();
-            var built = drafts.Select(entry => (entry.Key, Value: ((IBlueprintContextDraft)entry.Value).Build(this)));
+            var built = drafts.Select(entry => (entry.Key, Value: ((IBlueprintContextDraft)entry.Value!).Build(this)));
             foreach (var (key, value) in built.ToList())
             {
-                IDictionary<Type, IBlueprintContext> entries = Context;
+                IDictionary<Type, IBlueprintContext?> entries = Context;
                 entries.Remove(key);
                 if (value is not null)
                 {

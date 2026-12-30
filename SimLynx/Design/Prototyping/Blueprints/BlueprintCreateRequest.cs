@@ -14,8 +14,8 @@ public class BlueprintCreateRequest<TSubject>(IComponentContext container) : IBl
     public IComponentContext Container { get; init; } = container;
 
     /// <inheritdoc/>
-    public IReadOnlyTypedDictionary<IBlueprintContext> Context { get; init; } =
-        TypedDictionary<IBlueprintContext>.Readonly.Empty;
+    public IReadOnlyTypedDictionary<IBlueprintContext?> Context { get; init; } =
+        TypedDictionary<IBlueprintContext?>.Readonly.Empty;
 
     /// <inheritdoc/>
     public Type SubjectType => typeof(TSubject);

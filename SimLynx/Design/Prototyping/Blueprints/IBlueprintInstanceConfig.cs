@@ -9,9 +9,9 @@ namespace SimLynx.Design.Prototyping.Blueprints;
 public interface IBlueprintInstanceConfig : IBlueprintOptions
 {
     /// <inheritdoc cref="IBlueprintOptions.Context"/>
-    public new ITypedDictionary<IBlueprintContext> Context { get; }
+    public new ITypedDictionary<IBlueprintContext?> Context { get; }
 
-    IReadOnlyTypedDictionary<IBlueprintContext> IBlueprintOptions.Context => Context;
+    IReadOnlyTypedDictionary<IBlueprintContext?> IBlueprintOptions.Context => Context;
 
     /// <summary>
     ///     The container used to resolve dependencies for the subject being created.
