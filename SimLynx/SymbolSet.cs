@@ -15,10 +15,7 @@ public class SymbolSet(IEnumerable<Symbol> symbols) :
     IReadOnlyCollection<Symbol>
 #endif
 {
-    private readonly ImmutableHashSet<Symbol> _symbols = ImmutableHashSet.CreateRange(
-        Symbol.Comparer.Default,
-        symbols
-    );
+    private readonly ImmutableHashSet<Symbol> _symbols = ImmutableHashSet.CreateRange(Symbol.Comparer.Default, symbols);
 
     /// <inheritdoc/>
     public int Count => _symbols.Count;

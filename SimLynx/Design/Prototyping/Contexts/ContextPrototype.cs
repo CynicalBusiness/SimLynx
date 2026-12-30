@@ -82,9 +82,7 @@ public class ContextPrototype<TContext>(
     {
         ArgumentNullException.ThrowIfNull(builder, nameof(builder));
 
-        var applied = builder.Context.TryGetValue<AppliedContextPrototypes>(out var history)
-            ? history.Prototypes
-            : [];
+        var applied = builder.Context.TryGetValue<AppliedContextPrototypes>(out var history) ? history.Prototypes : [];
 
         // own base chain, oldest first, skipping anything already applied
         var pending = GetChain().Where(prototype => !applied.Contains(prototype)).ToList();

@@ -1,13 +1,14 @@
 using System;
+using SimLynx.Core.NodeGraphs;
 
 namespace SimLynx.Simulation.ComponentModel;
 
 /// <summary>
 /// Static contextual information about a component in an entity tree.
 /// </summary>
-public class ComponentInfo : IComponentAddressable
+public class ComponentInfo
 {
-    internal ComponentInfo(ComponentAddress address, Type componentType)
+    internal ComponentInfo(GraphAddress address, Type componentType)
     {
         ArgumentNullException.ThrowIfNull(componentType, nameof(componentType));
         if (!componentType.IsClass || componentType.IsAbstract || !componentType.IsAssignableTo(typeof(Component)))
@@ -33,6 +34,8 @@ public class ComponentInfo : IComponentAddressable
     /// </remarks>
     public Symbol Name { get; init; }
 
-    /// <inheritdoc/>
-    public ComponentAddress Address { get; }
+    /// <summary>
+    /// The address of the component within its entity tree.
+    /// </summary>
+    public GraphAddress Address { get; }
 }

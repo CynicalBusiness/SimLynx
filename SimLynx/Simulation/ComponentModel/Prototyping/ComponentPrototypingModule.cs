@@ -12,18 +12,7 @@ internal class ComponentPrototypingModule : Module
         builder.RegisterModule(new PrototypeModule<Entity>() { PrototypeImpl = typeof(EntityPrototype<>) });
 
         builder.RegisterPrototypeConfigSlot(
-            new(ComponentConfigSlot.SlotId, typeof(ComponentConfigSlot<>))
-            {
-                ConfigTypes = [typeof(IComponentConfig<>), typeof(ComponentConfig<,>)],
-                Priority = Priorities.Low,
-            }
-        );
-
-        builder.RegisterPrototypeConfigSlot(
-            new(ComponentDef.SlotId, typeof(ComponentDef.ConfigSlot<>))
-            {
-                Priority = Priorities.VeryHigh, // want to make sure the facet configures before component slot does
-            }
+            new(ComponentsConfig.SlotName, typeof(ComponentsConfig<>)) { Priority = Priorities.Low }
         );
     }
 }

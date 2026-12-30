@@ -1,3 +1,6 @@
+using System;
+using System.Linq.Expressions;
+using System.Reflection;
 using SimLynx.Core;
 using SimLynx.Core.NodeGraphs;
 
@@ -8,6 +11,36 @@ namespace SimLynx.Simulation.ComponentModel.Schema;
 /// </summary>
 public static class ComponentSchemaExtensions
 {
+    extension<TComponent>(IComponentSchemaBuilder<TComponent> @this)
+        where TComponent : Component
+    {
+        /// <summary>
+        /// Declares a dependency on another component type or interface.
+        /// </summary>
+        /// <typeparam name="TDependency">The type of the dependency.</typeparam>
+        /// <param name="selector">An expression selecting the component reference field or property.</param>
+        /// <returns>A builder for configuring the dependency.</returns>
+        /// <exception cref="ArgumentException">
+        /// If <paramref name="selector"/> does not directly select a field or property.
+        /// </exception>
+        public IComponentDependencyBuilder<TDependency> Dependency<TDependency>(
+            Expression<Func<TComponent, ComponentDep<TDependency>>> selector
+        )
+        {
+            ArgumentNullException.ThrowIfNull(selector, nameof(selector));
+
+            if (selector.Body is not MemberExpression { Member: FieldInfo or PropertyInfo } memberExpr)
+            {
+                throw new ArgumentException(
+                    $"The selector must directly select a field or property, but was '{selector}'.",
+                    nameof(selector)
+                );
+            }
+
+            return @this.Dependency<TDependency>(memberExpr.Member);
+        }
+    }
+
     extension<TDependency>(IComponentDependencyBuilder<TDependency> @this)
     {
         /// <summary>

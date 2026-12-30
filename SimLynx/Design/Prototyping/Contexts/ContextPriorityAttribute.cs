@@ -32,8 +32,8 @@ public sealed class ContextPriorityAttribute(sbyte priority) : Attribute
     public static sbyte GetPriority(Type contextType) =>
         cache.GetOrAdd(
             contextType,
-            static type => type.GetCustomAttribute<ContextPriorityAttribute>(inherit: true)?.Priority
-                ?? Priorities.Default
+            static type =>
+                type.GetCustomAttribute<ContextPriorityAttribute>(inherit: true)?.Priority ?? Priorities.Default
         );
 
     /// <summary>

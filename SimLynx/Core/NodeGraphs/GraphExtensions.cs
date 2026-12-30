@@ -37,7 +37,8 @@ public static class GraphExtensions
         /// <summary>
         /// Gets an enumeration of addresses of nodes that are connected to this address in the graph.
         /// </summary>
-        public IEnumerable<GraphAddress<T>> GetConnected() => @this.Graph.GetConnected(@this).Cast<GraphAddress<T>>();
+        public IEnumerable<GraphAddress<T>> GetConnected() =>
+            @this.Graph.GetConnected(@this).Select(address => address.As<T>());
     }
 
     extension<T>(GraphAddress<T> @this)

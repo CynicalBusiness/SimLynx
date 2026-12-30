@@ -86,8 +86,9 @@ public class ContextPrototypes(Prototyping.Fixture fixture) : IClassFixture<Prot
         var context = new TypedDictionary<IBlueprintContext>();
         context.Set(provided);
 
-        var blueprint = (Blueprint<TestSubject>)
-            prototype.Compile(new BlueprintCompileRequest(Container) { Context = context.AsReadOnly() });
+        var blueprint =
+            (Blueprint<TestSubject>)
+                prototype.Compile(new BlueprintCompileRequest(Container) { Context = context.AsReadOnly() });
 
         Assert.True(blueprint.Context.TryGetValue<Palette>(out var compiled));
         Assert.Equal(("caller", "green"), (compiled.Primary, compiled.Accent));
@@ -108,8 +109,9 @@ public class ContextPrototypes(Prototyping.Fixture fixture) : IClassFixture<Prot
 
         var context = new TypedDictionary<IBlueprintContext>();
         context.Set(new Palette { Primary = "caller", Accent = "caller" });
-        var blueprint = (Blueprint<TestSubject>)
-            derivedPrototype.Compile(new BlueprintCompileRequest(Container) { Context = context.AsReadOnly() });
+        var blueprint =
+            (Blueprint<TestSubject>)
+                derivedPrototype.Compile(new BlueprintCompileRequest(Container) { Context = context.AsReadOnly() });
 
         Assert.True(blueprint.Context.TryGetValue<Palette>(out var compiled));
         Assert.Equal(("fresh", "none"), (compiled.Primary, compiled.Accent));
@@ -140,13 +142,12 @@ public class ContextPrototypes(Prototyping.Fixture fixture) : IClassFixture<Prot
     {
         var basePrototype = CreatePrototype(BaseId);
         // configured first, but lower priority, so it resolves after palette, across the whole chain
-        basePrototype.Context<Theme>().Config.ValueFactory = context =>
-            new Theme
-            {
-                Name = ((IBlueprintInstanceConfig)context!).Context.TryGetValue<Palette>(out var palette)
-                    ? $"{palette.Primary}/{palette.Accent}"
-                    : "missing",
-            };
+        basePrototype.Context<Theme>().Config.ValueFactory = context => new Theme
+        {
+            Name = ((IBlueprintInstanceConfig)context!).Context.TryGetValue<Palette>(out var palette)
+                ? $"{palette.Primary}/{palette.Accent}"
+                : "missing",
+        };
         basePrototype.Context<Palette>().Property(x => x.Primary).ValueFactory = _ => "red";
 
         var derivedPrototype = CreatePrototype(DerivedId, BaseId);
@@ -160,20 +161,23 @@ public class ContextPrototypes(Prototyping.Fixture fixture) : IClassFixture<Prot
     {
         var marker = new NamedParameter("marker", "parent");
         var prototype = CreatePrototype(BaseId);
-        prototype.Context<Palette>().Config.Configure(
-            (palette, context) =>
-            {
-                // the context's own build should not see the parent's injection parameters
-                var parameters = ((IBlueprintInstanceConfig)context!).Parameters;
-                palette.Accent = parameters.Contains(marker) ? "leaked" : "isolated";
-                return palette;
-            }
-        );
+        prototype
+            .Context<Palette>()
+            .Config.Configure(
+                (palette, context) =>
+                {
+                    // the context's own build should not see the parent's injection parameters
+                    var parameters = ((IBlueprintInstanceConfig)context!).Parameters;
+                    palette.Accent = parameters.Contains(marker) ? "leaked" : "isolated";
+                    return palette;
+                }
+            );
 
         var context = new TypedDictionary<IBlueprintContext>();
         context.Set(new InjectionConfig([marker]));
-        var blueprint = (Blueprint<TestSubject>)
-            prototype.Compile(new BlueprintCompileRequest(Container) { Context = context.AsReadOnly() });
+        var blueprint =
+            (Blueprint<TestSubject>)
+                prototype.Compile(new BlueprintCompileRequest(Container) { Context = context.AsReadOnly() });
 
         Assert.True(blueprint.Context.TryGetValue<Palette>(out var palette));
         Assert.Equal("isolated", palette.Accent);

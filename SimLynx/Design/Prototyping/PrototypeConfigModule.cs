@@ -16,10 +16,7 @@ public class PrototypeConfigModule(PrototypeConfigSlotCatalog.Definition options
         // subject is the catalog's responsibility
         if (options.ConfigType.IsGenericTypeDefinition)
         {
-            builder
-                .RegisterGeneric(options.ConfigType)
-                .Keyed(options.Name, options.ConfigType)
-                .InstancePerDependency();
+            builder.RegisterGeneric(options.ConfigType).Keyed(options.Name, options.ConfigType).InstancePerDependency();
         }
         else
         {

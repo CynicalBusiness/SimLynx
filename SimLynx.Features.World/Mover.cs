@@ -25,9 +25,9 @@ public class Mover(IComponentContextInfo ctx) : Component(ctx)
     /// </summary>
     protected readonly InstanceState<Vector3> acceleration;
 
-    internal class Config : IComponentTypeConfig<Mover>
+    internal sealed class Def : ComponentSchemaDefinition<Mover>
     {
-        public void Configure(IComponentSchemaBuilder<Mover> builder)
+        public override void Configure(IComponentSchemaBuilder<Mover> builder)
         {
             builder.Dependency(x => x.transform).Explicit().Required();
         }

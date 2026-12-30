@@ -221,7 +221,8 @@ public class Prototyping
             var prototype = GetPrototype<ParameterizedTestSubject>(Container, OwnPrototypeId);
             prototype.Property(x => x.RequiredText).ValueFactory = _ => "required";
             prototype.Config.GetConfig<ParametersPrototypeConfig>(ParametersPrototypeConfig.SlotName)!["ctor"]!
-                .Config.ValueFactory = _ => new Autofac.NamedParameter("ctorText", "from-parameter");
+                .Config
+                .ValueFactory = _ => new Autofac.NamedParameter("ctorText", "from-parameter");
 
             var subject = (ParameterizedTestSubject)prototype.Compile(Container).CreateInstance(Container);
 
@@ -278,9 +279,25 @@ public class Prototyping
             var applied = new System.Collections.Generic.List<string>();
 
             // accessed in reverse ordinal order
-            prototype.Property(x => x.Text).Configure((value, _) => { applied.Add(nameof(TestSubject.Text)); return value; });
+            prototype
+                .Property(x => x.Text)
+                .Configure(
+                    (value, _) =>
+                    {
+                        applied.Add(nameof(TestSubject.Text));
+                        return value;
+                    }
+                );
             prototype.Property(x => x.RequiredText).ValueFactory = _ => "required";
-            prototype.Property(x => x.Count).Configure((value, _) => { applied.Add(nameof(TestSubject.Count)); return value; });
+            prototype
+                .Property(x => x.Count)
+                .Configure(
+                    (value, _) =>
+                    {
+                        applied.Add(nameof(TestSubject.Count));
+                        return value;
+                    }
+                );
 
             prototype.Compile(Container).CreateInstance(Container);
 
@@ -315,7 +332,9 @@ public class Prototyping
                 DerivedBaseTypePrototypeId,
                 basePrototypeId: BasePrototypeId
             );
-            var baseConfig = basePrototype.Config.GetConfig<BasePrototypeConfig<TestSubject>>(BasePrototypeConfig.SlotName)!;
+            var baseConfig = basePrototype.Config.GetConfig<BasePrototypeConfig<TestSubject>>(
+                BasePrototypeConfig.SlotName
+            )!;
 
             Assert.Throws<ArgumentException>(() => baseConfig.Base = derivedPrototype);
             Assert.Throws<ArgumentException>(() => baseConfig.Base = basePrototype);

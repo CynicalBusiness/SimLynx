@@ -34,6 +34,10 @@ or buffers, so that internals can change later without breaking consumers that f
 - **Pass**: an ordered unit of work within a tick (currently `Update` and `PostUpdate`).
 - **Stage**: an independent simulation world (`IStage`), each with its own component instances.
 - **Slice**: a contiguous range of instance rows of one entity prototype, handed to a component's update.
+- **Schema**: the frozen, compiled description of a component CLR type (declarations, dependencies, handlers, defaults)
+  that the simulation uses. A component type has exactly one schema. "Config" is reserved for prototype configuration.
+- **Schema definition**: a class (extending `ComponentSchemaDefinition<TComponent>`) that configures a component type's
+  schema through a schema builder. See [Component Schema Definitions](#component-schema-definitions).
 
 ## Runtime Graph
 
@@ -184,7 +188,7 @@ PostUpdate pass  (same edges)
 ── end-of-tick messages, structural sync ──
 ```
 
-The component type builder is the source of truth for which methods handle which messages, including updates. There
+The component schema builder is the source of truth for which methods handle which messages, including updates. There
 is no reflection-based detection of overrides or marker interfaces:
 
 ```csharp
@@ -204,9 +208,9 @@ public class Mover(IComponentContextInfo ctx) : Component(ctx)
         transform.Component.Translate(slice, v, tick.DeltaSeconds);
     }
 
-    internal class Config : IComponentTypeConfig<Mover>
+    internal sealed class Def : ComponentSchemaDefinition<Mover>
     {
-        public void Configure(IComponentSchemaBuilder<Mover> b)
+        public override void Configure(IComponentSchemaBuilder<Mover> b)
         {
             b.Dependency(x => x.transform).Required();
             b.On<Update>(x => x.Move);
@@ -219,7 +223,7 @@ Components that register no handlers are never scheduled. Pure data/API componen
 changes in response to calls or messages, are expected to be common. Handler registrations follow the usual
 configuration precedence, so a prototype may later override or disable a handler for its own component.
 
-Registering handlers requires a type config even for simple components. A convention layer feeding builder defaults
+Registering handlers requires a schema definition even for simple components. A convention layer feeding builder defaults
 (e.g. marker interfaces, not method-name matching) is a possible later convenience, not a current goal.
 
 ### Ordering from dependencies
@@ -303,7 +307,7 @@ instances fail resolution (generation mismatch), so dangling references are alwa
 ### Declared links
 
 A link is a distinct, explicitly declared member kind, alongside `InstanceState<T>` and `ComponentRef<T>`. It is a
-column of `EntityRef<TContract>`, discovered by its handle type and configured through the component type builder:
+column of `EntityRef<TContract>`, discovered by its handle type and configured through the component schema builder:
 
 ```csharp
 public class Burning(IComponentContextInfo ctx) : Component(ctx)
@@ -311,9 +315,9 @@ public class Burning(IComponentContextInfo ctx) : Component(ctx)
     private readonly InstanceLink<IDamageable> target = default;
     private readonly InstanceState<float> remaining = default;
 
-    internal class Config : IComponentTypeConfig<Burning>
+    internal sealed class Def : ComponentSchemaDefinition<Burning>
     {
-        public void Configure(IComponentSchemaBuilder<Burning> builder)
+        public override void Configure(IComponentSchemaBuilder<Burning> builder)
         {
             builder.Link(x => x.target)
                 .Required()                                  // must be non-null when the instance goes live
@@ -403,7 +407,7 @@ This should be a general "propagate over relation R" primitive, with transforms 
 Messages are handled by an **entity-aware message dispatcher** that builds routes for every message type. The
 responsibilities are split:
 
-- **Receivers** declare, through the component type builder, "I accept messages of type `T` on this method", plus
+- **Receivers** declare, through the component schema builder, "I accept messages of type `T` on this method", plus
   options such as [enabled mode](#enabled-modes).
 - **Senders** declare the message's [destination](#destinations) when it is enqueued: a scope (who it is for) and a
   delivery point (when it is delivered). For now the destination is always given explicitly at enqueue.
@@ -615,36 +619,29 @@ both.
 
 ## Current Prototype Integration
 
-- A `Components` prototype config slot has been introduced, but its compilation and config behavior are still stubs.
-- `ComponentPrototype<TComponent>` specializes `Prototype<TComponent>` and derives abstractness from both explicit
-  prototype state and the abstractness of its component CLR type.
-- `IComponentConfig` and `ComponentConfigSlot` define the initial shape for attaching named child components. Config
-  names combine the component type and optional given name.
-- `IComponentTypeConfig` and `IComponentTypeConfig<TComponent>` define the initial DI-discoverable configuration
-  surface for component CLR types. They are not yet collected or applied to component prototypes.
-- `ComponentModelModule` registers `PrototypeModule<Component>` with `ComponentPrototype<>` as its implementation.
+The component model is migrated to the current prototyping API (see `Prototypes.md`) and is part of the build;
+`SimLynx.Features.World` builds against it. Most behavior is still stubbed (`NotImplementedException`).
 
-`ComponentConfig`, its nested component prototype, and `ComponentConfigSlot.Configure(...)` remain unimplemented. The
-current component slot is therefore an API scaffold, not usable blueprint behavior.
-
-This integration is still written against the **pre-refactor** prototyping API, so
-`Simulation/ComponentModel/**` is temporarily excluded from the build (`SimLynx.csproj`), and
-`SimLynx.Features.World` does not build. See `Prototypes.md` for the current config/slot/slot-map model. To migrate:
-
-- `ComponentPrototype` / `EntityPrototype` constructors should take the new `Prototype<T>` arguments
-  `(Identifier name, PrototypeConfigSlotCatalog catalog, IPrototypeConfig? parent = null)`.
-- `ComponentConfigSlot<TSubject>` should become a catalog-registered map config (e.g. `ComponentsPrototypeConfig<>`)
-  whose slots hold `ComponentConfig`s. Catalog `Definition`s now take a config type rather than a slot type, and
-  `ConfigTypes` no longer exists.
-- `ComponentConfig` should take its slot in the constructor (`PrototypeConfigBase<TSubject>(slot)`); `IsEmpty` was
-  replaced by the slot's `HasConfig`.
-- Config names can no longer use `TypeKey(type, tag)` or `TypeKey.SEPARATOR`.
-- `ComponentDef` (a component "facet") should become a context type, configured through a context prototype (see
-  "Context prototypes" in `Prototypes.md`). It must then implement `IBlueprintContext` and `IPrototypeSubject`.
-- `InstanceState` / `InstanceStateInfo` should key by `TypeId<T>` instead of the removed named `TypeKey`.
-- `ComponentDep<T>` (current code) is superseded by `ComponentRef<T>`.
-- `SimLynx.Features.World`'s `Mover` and `Transform` should be updated to private states, `ComponentRef`, and the
-  access model above.
+- `ComponentPrototype<TComponent>` specializes `Prototype<TComponent>` with the standard
+  `(Identifier name, PrototypeConfigSlotCatalog catalog, IPrototypeConfig? parent = null)` constructor, and derives
+  abstractness from both explicit prototype state and the abstractness of its component CLR type.
+  `EntityPrototype<TEntity>` specializes it for entities.
+- Child components are held by `ComponentsConfig<TSubject>` (slot `components`, registered for `Component` subjects by
+  `ComponentPrototypingModule`), modeled on `ContextsPrototypeConfig`: an open-keyed map whose slots *are* nested
+  `ComponentPrototype`s (a prototype is itself a slot), each with the components config as its parent.
+  `Get<TComponent>(givenName)` gives typed access. Compiling child components (`Apply`) is a stub.
+- Child component slot names are `Identifier`s whose `Specifier` is the component type's canonical name (the same form
+  used for context types) and whose `Qualifier` is the optional given name (`ComponentsConfig.GetComponentName` /
+  `TryParseComponentName`). An empty given name is the same as none. Unlike contexts, qualified names are valid here.
+- `ComponentAddress` was generalized into `GraphAddress` (`Core/NodeGraphs`); `ComponentInfo`, `EntitySystem`, and
+  `IComponentSelector` use it.
+- `InstanceState<T>` keys internally by `TypeId<T>` (its `Tag` is an `Identifier`); `InstanceStateInfo` holds the state
+  type, tag, and member. Both remain stubs.
+- Schema definitions, builders, and resolvers are skeletoned as described in
+  [Component Schema Definitions](#component-schema-definitions).
+- `ComponentModelModule` (prototyping, schemas, and the `Entity` schema definition) is registered by `SimulationModule`.
+- `ComponentDep<T>` (current code) is superseded by `ComponentRef<T>`, and `SimLynx.Features.World`'s `Mover` and
+  `Transform` should be updated to private states, `ComponentRef`, and the access model above.
 
 ## Component Member Declarations
 
@@ -665,11 +662,11 @@ public class Mover(IComponentContextInfo context) : Component(context)
   declare update ordering.
 - `InstanceLink<T>` fields and properties declare entity links (columns of `EntityRef<T>` with link semantics).
 - Message handlers (including updates) are not discovered from members; they are registered explicitly through the
-  component type builder.
+  component schema builder.
 - `[Configurable]` properties declare per-prototype constants.
 - Member names provide default state tags and dependency names.
 - Attributes may provide small overrides such as ignoring a member or assigning a stable external name.
-- Rich configuration belongs in component type configs or prototype configuration, not attribute arguments.
+- Rich configuration belongs in component schema definitions or prototype configuration, not attribute arguments.
 
 The type hierarchy must be reflected from the oldest component base to the concrete type using declared-only member
 enumeration so private base members are retained. Hidden fields are distinct declarations; overridden properties should
@@ -678,44 +675,88 @@ remain the same logical declaration. Conflicting final names or incompatible rec
 This metadata must be discovered and validated without constructing a component. A component constructor consumes
 ordinary DI services and context information, but does not declare or alter its state layout or dependencies.
 
-## Component Type Configuration
+## Component Schema Definitions
 
-`IComponentTypeConfig<TComponent>` implementations may be registered in DI and collected as an enumerable or through a
-small catalog. They provide defaults and richer configuration for the declarations discovered on a component CLR type.
-The usual component should need no type config at all; a config only customizes convention-derived declarations.
+A component CLR type's **schema** is compiled from **schema definitions**. Definitions configure information that must
+be known during design, well before any component is instantiated, which is why they are separate classes rather than
+implemented by the component itself. The usual component should need no definition at all; a definition only
+customizes convention-derived declarations (and registers handlers).
 
-Type configuration may be replayed into each `ComponentPrototype<TComponent>` rather than eagerly compiled into a
-separate shared component-type model. The repeated work occurs during design and is not currently worth optimizing.
-Reflection results may still be cached independently.
+```csharp
+public class Mover(IComponentContextInfo ctx) : Component(ctx)
+{
+    private readonly ComponentRef<Transform> transform = default;
 
-The prototype can expose or implement the builder API used by `IComponentTypeConfig<TComponent>`. A narrow
-`IComponentTypeBuilder<TComponent>` facade remains useful even if it writes directly into a prototype-owned draft:
+    internal sealed class Def : ComponentSchemaDefinition<Mover>
+    {
+        public override void Configure(IComponentSchemaBuilder<Mover> b) => b.Dependency(x => x.transform);
+    }
+}
 
-- it prevents type configs from modifying unrelated prototype behavior;
-- it identifies changes as component-type defaults rather than prototype-local UGC configuration;
-- it permits a temporary compilation draft or shared compiled model to be introduced later without changing the
-  configuration API;
-- it keeps compilation replayable and avoids mutating the source prototype during repeated `Compile()` calls.
+// registration: the container instantiates the definition (once per design), so it may have services injected
+builder.RegisterComponent<Mover.Def>();
+```
 
-Passing `ComponentPrototype<TComponent>` directly is viable if it preserves those same boundaries internally. In
-particular, component-type defaults must not be stored as ordinary own-prototype overrides, or a derived prototype's
-replayed defaults could incorrectly override explicit configuration inherited from its base prototype.
+- `IComponentSchemaDefinition` is the non-generic form, exposing `ComponentType`.
+  `IComponentSchemaDefinition<in TComponent>` adds `Configure(IComponentSchemaBuilder<TComponent>)`. It is
+  **contravariant**, so a definition for `Mover` is also a definition for every type derived from `Mover`.
+- Definitions extend the abstract `ComponentSchemaDefinition<TComponent>`, which implements `ComponentType`. Extending
+  a generic class fixes the component type, so a definition is for exactly one component type.
+- Definitions do **not** subclass one another: component inheritance is handled by applying the definitions of each
+  base type (below). Subclassing would apply base configuration twice and, if the subclass also implemented the
+  derived interface, make the component type ambiguous. Definitions should be `sealed`, stateless, and safe to replay.
+- `RegisterComponent<TDefinition>()` registers the definition type with the container (which instantiates it, so
+  definitions may have services injected) as the interfaces it implements: the `IComponentSchemaDefinition<TComponent>`
+  of its *exact* component type, and the non-generic `IComponentSchemaDefinition`. The component type cannot be read
+  from `ComponentType` at registration time, as no instance exists yet; the implemented interface carries the same
+  information. This is sufficient for now; revisit it if relying on the implemented interface ever becomes a
+  problem (e.g. a definition implementing it for more than one component type).
+
+### Builders
+
+`IComponentSchemaBuilder<out TComponent>` is **covariant**, so one builder object, created for a concrete component
+type, can be passed to the definitions of that type and of each of its base types:
+
+- The schema consumer, generic over the concrete type (e.g. `FastMover`), creates a single
+  `ComponentSchemaBuilder<FastMover>` and passes it to every `IComponentSchemaDefinition<FastMover>`, which by
+  contravariance includes `Mover`'s and `Component`'s definitions, in order from the oldest base type. Everything is
+  statically typed; no casts or reflection are needed once the generic argument is known.
+- Members on the builder interface must be variance-safe. Primitives take reflection data (e.g.
+  `Dependency<TDependency>(MemberInfo)`); delegate parameters such as `On<TMessage>(Action<TComponent, TMessage>)` are
+  also allowed. Strongly-typed conveniences that are not variance-safe, notably anything taking an
+  `Expression<Func<TComponent, ...>>`, are extension methods over those primitives (`ComponentSchemaExtensions`).
+- The non-generic `IComponentSchemaBuilder` exposes the concrete `ComponentType` being built, which may be derived from
+  the type a given definition is for.
+- Following Autofac's `IRegistrationBuilder<TLimit, TActivatorData, TRegistrationStyle>`, extra type parameters
+  describing the *kind* of builder (with extension methods constrained on them) may be added if a second builder kind
+  appears, e.g. to separate component-type defaults from per-prototype configuration. Not needed yet.
+
+### Resolution
+
+- `IComponentSchemaDefinitionResolver` collects definitions for a component type by walking its CLR hierarchy from
+  `Component` to the type itself, resolving each level's *exact* registrations from the container. Autofac's
+  contravariant registration source must not be used: it would return base definitions a second time, in no
+  guaranteed order.
+- `IComponentSchemaResolver` returns the single `IComponentSchema` of a component type (`GetSchema(Type)`).
+  `IComponentSchemaResolver<TComponent>` returns the typed `IComponentSchema<TComponent>` (`GetSchema()`), and is where
+  the initial generic argument for the builder comes from. How resolvers obtain it (likely DI-related) is an
+  implementation detail hidden from consumers, and not yet decided.
+
+### Precedence
+
+Component schemas are shared per component CLR type; prototype configuration is layered over the schema rather than
+written into it. Component-type defaults must not be stored as ordinary own-prototype overrides, or a derived
+prototype's replayed defaults could incorrectly override explicit configuration inherited from its base prototype.
 
 The preferred precedence is:
 
 1. convention-derived member declarations and defaults;
-2. component CLR base-type configs, from the oldest base to the concrete type;
-3. component CLR concrete-type configs;
+2. schema definitions for component CLR base types, from the oldest base to the concrete type;
+3. schema definitions for the component CLR concrete type;
 4. effective prototype configuration, from the root prototype to the current prototype.
 
-`IEnumerable<IComponentTypeConfig<TComponent>>` naturally collects exact registrations, but component inheritance also
-requires configs registered for component base types. The generic interface is contravariant, so DI contravariant
-resolution may provide these registrations; otherwise, a catalog should index configs by `ComponentType` and return the
-applicable hierarchy in deterministic base-to-derived and priority/registration order.
-
-Type configs should be stateless or otherwise safe to replay. They should be applied during an explicit prototype
-initialization or compilation phase, not from the prototype constructor body, where property-injected prototype state
-may not yet be available.
+Schemas should be compiled during an explicit design-time step, not from a prototype constructor body, where
+property-injected prototype state may not yet be available.
 
 ## Blueprint Compilation
 
@@ -725,7 +766,7 @@ target parents, children, or siblings, they cannot be resolved while compiling a
 The entity-root compilation pipeline should be:
 
 1. Discover effective state, dependency, and configurable declarations for each component CLR type.
-2. Apply applicable component type configs in CLR base-to-derived order.
+2. Apply each component CLR type's schema (compiled from its schema definitions, base-to-derived).
 3. Assemble the complete effective component prototype tree, including prototype inheritance.
 4. Apply effective prototype-specific configuration (properties, injection parameters, state initial values).
 5. Resolve dependency selectors against the complete tree.
@@ -817,7 +858,7 @@ most). Options, in order of preference:
 - States are private to their component; direct foreign access requires explicit exposure via accessors.
 - Consumers access data only via `Slice` (a `ref struct`) and handle indexers; they never name storage.
 - All simulation work is message handling: updates are engine-sent global messages at fixed delivery points, and the
-  component type builder is the source of truth for handlers (`b.On<T>(...)`).
+  component schema builder is the source of truth for handlers (`b.On<T>(...)`).
 - `ComponentRef` implies ordering at every delivery point; privacy plus the reference graph gives conflict analysis.
 - Loop ownership is per-prototype component object.
 - 0-or-1 behavior via enabled flags (handlers declare an enabled mode, default enabled-only); 0-to-n behavior via
@@ -832,24 +873,26 @@ most). Options, in order of preference:
   components' APIs, reached via typed `ComponentKey<T>` paths.
 - Start with one `T[]` per column; all high-performance internals are deferred behind the same surface.
 - Discover and validate declarations during prototype blueprint construction, without constructing components.
-- Replay DI-discovered component type configs per prototype into a properly layered compilation draft.
+- Compile DI-registered schema definitions into one schema per component CLR type (base-to-derived, one builder),
+  and layer prototype configuration over the schema rather than into it.
 - Compile and resolve components as a complete entity-root graph rather than independent child blueprints.
 - Construct top-down, bind after the complete graph exists, initialize bottom-up, and publish only after success.
 - Use reflective binding initially and retain source generation as an optional optimization/tooling path.
 
 ## Initial Implementation Steps
 
-1. Migrate the component model to the current prototyping API (see [Current Prototype Integration](#current-prototype-integration))
-   and bring it back into the build.
+1. ~~Migrate the component model to the current prototyping API and bring it back into the build.~~ Done; see
+   [Current Prototype Integration](#current-prototype-integration).
 2. Complete component prototype config behavior:
-    - construct and expose nested component prototypes;
+    - ~~construct and expose nested component prototypes~~ (done: `ComponentsConfig<TSubject>`);
     - compile attachments into an entity-root component graph draft;
-    - define names, inheritance, removal, replacement, and duplicate-component rules;
+    - define inheritance, removal, replacement, and duplicate-component rules (names are done);
     - integrate component contexts, instance state, and dependency binding.
 3. Implement inheritance-aware reflection metadata for `InstanceState<T>`, `ComponentRef<T>`, and `[Configurable]`
    members.
-4. Register, order, and replay `IComponentTypeConfig` implementations into a narrow component type builder/draft.
-5. Define configuration-source precedence between conventions, CLR type configs, and prototype configs, including
+4. Implement schema compilation: `ComponentSchemaBuilder<TComponent>`, the `IComponentSchemaResolver` implementations,
+   and how they obtain the generic argument (registration, ordering, and the variance model are done).
+5. Define configuration-source precedence between conventions, schema definitions, and prototype configs, including
    state initial values.
 6. Implement entity-root, multi-pass component blueprint compilation with aggregated validation diagnostics and the
    dependency/ordering graph.
@@ -882,8 +925,7 @@ most). Options, in order of preference:
 - Later: should receivers be able to restrict which scopes they accept?
 - Cross-entity writes remain partially open: are messages plus a possible declared escape hatch sufficient?
 - Should the dependency config offer an `.Unordered()` opt-out from the start?
-- Should type configs be applied through Autofac contravariant enumeration or an explicit configuration catalog?
-- Should `ComponentPrototype<T>` implement the type-builder interface directly or vend a short-lived facade over its
-  compilation draft?
+- How do the `IComponentSchemaResolver` implementations obtain the generic argument for `ComponentSchemaBuilder<T>`
+  (e.g. open-generic DI registration vs. a cached `MakeGenericMethod`)? Hidden from consumers either way.
 - How should component identity work when multiple components of the same type have no given name?
 - Which dependency relationships, if any, impose initialization order beyond containment order?

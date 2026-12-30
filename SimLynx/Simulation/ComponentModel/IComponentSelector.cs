@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using SimLynx.Core.NodeGraphs;
 
 namespace SimLynx.Simulation.ComponentModel;
 
@@ -14,7 +15,7 @@ public interface IComponentSelector
     /// </summary>
     /// <param name="origin">The component address to start the selection from.</param>
     /// <returns>The component addresses that match the selection criteria.</returns>
-    public IEnumerable<ComponentAddress> Select(ComponentAddress origin);
+    public IEnumerable<GraphAddress> Select(GraphAddress origin);
 
     /// <summary>
     /// Tries to get the container component an implicit dependency could be added to. If none are valid for this
@@ -23,5 +24,5 @@ public interface IComponentSelector
     /// <param name="origin">The component address to start the selection from.</param>
     /// <param name="container">The container component address if found; otherwise, null.</param>
     /// <returns>True if a valid container was found; otherwise, false.</returns>
-    public bool TryGetImplicitContainer(ComponentAddress origin, [MaybeNullWhen(false)] out ComponentAddress container);
+    public bool TryGetImplicitContainer(GraphAddress origin, [MaybeNullWhen(false)] out GraphAddress container);
 }

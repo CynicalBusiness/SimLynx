@@ -9,10 +9,11 @@ namespace SimLynx.Simulation.ComponentModel;
 public readonly struct InstanceState<TValue>
     where TValue : notnull
 {
+    // TODO stub: the backing key is provisional until state declaration/binding is implemented
     /// <summary>
     /// The key of the state type and tag.
     /// </summary>
-    public readonly TypeKey Key;
+    public readonly TypeId<TValue> Key;
 
     /// <summary>
     /// The type of the state value.
@@ -22,5 +23,5 @@ public readonly struct InstanceState<TValue>
     /// <summary>
     /// The tag (name) of the state.
     /// </summary>
-    public Symbol Tag => Key.Id;
+    public Identifier Tag => Key.Id;
 }

@@ -52,8 +52,7 @@ public class PrototypePropertiesConfig<TSubject>
     public SlotMap Slots { get; }
 
     /// <inheritdoc/>
-    public PrototypePropertySlot<TSubject>? this[Identifier name] =>
-        Slots.TryGetSlot(name, out var slot) ? slot : null;
+    public PrototypePropertySlot<TSubject>? this[Identifier name] => Slots.TryGetSlot(name, out var slot) ? slot : null;
 
     /// <inheritdoc/>
     public IEnumerable<Identifier> Keys => Slots.Keys;

@@ -1,5 +1,4 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-
     <PropertyGroup>
         <RootNamespace>SimLynx.Features.World</RootNamespace>
     </PropertyGroup>
@@ -7,5 +6,4 @@
     <ItemGroup>
         <ProjectReference Include="../SimLynx/SimLynx.csproj" />
     </ItemGroup>
-
 </Project>

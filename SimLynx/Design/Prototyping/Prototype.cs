@@ -19,9 +19,7 @@ public class Prototype<TSubject>(
     Identifier name,
     PrototypeConfigSlotCatalog configCatalog,
     IPrototypeConfig? parent = null
-)
-    : PrototypeConfigSlotBase<SubjectPrototypeConfig<TSubject>>(name, parent),
-        IPrototype<TSubject>
+) : PrototypeConfigSlotBase<SubjectPrototypeConfig<TSubject>>(name, parent), IPrototype<TSubject>
     where TSubject : class, IPrototypeSubject
 {
     private readonly PrototypeConfigSlotCatalog configCatalog =

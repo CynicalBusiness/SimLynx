@@ -13,12 +13,6 @@
         <PackageReference Include="PolySharp" Version="1.17.1" />
     </ItemGroup>
 
-    <ItemGroup>
-        <!-- TODO temporarily excluded: the component model still targets the pre-refactor prototyping API.
-             See .plans/ComponentModel.md ("Current Prototype Integration") for the migration notes. -->
-        <Compile Remove="Simulation/ComponentModel/**" />
-    </ItemGroup>
-
     <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.1'">
         <PackageReference Include="System.Collections.Immutable" Version="11.0.1" />
     </ItemGroup>

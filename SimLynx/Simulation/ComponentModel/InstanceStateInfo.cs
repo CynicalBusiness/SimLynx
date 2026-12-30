@@ -1,3 +1,4 @@
+using System;
 using System.Reflection;
 
 namespace SimLynx.Simulation.ComponentModel;
@@ -5,6 +6,7 @@ namespace SimLynx.Simulation.ComponentModel;
 /// <summary>
 /// Information about a state member.
 /// </summary>
-/// <param name="Key">The state's key</param>
+/// <param name="StateType">The type of the state value.</param>
+/// <param name="Tag">The tag (name) of the state.</param>
 /// <param name="Member">The member info of the state field or property.</param>
-public record InstanceStateInfo(TypeKey Key, MemberInfo Member);
+public record InstanceStateInfo(Type StateType, Identifier Tag, MemberInfo Member);

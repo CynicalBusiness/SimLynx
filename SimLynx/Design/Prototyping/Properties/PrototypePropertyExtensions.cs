@@ -102,7 +102,8 @@ public static class PrototypePropertyExtensions
 
                 var configurableAttribute =
                     @this.GetCustomAttribute<ConfigurableAttribute>(inherit: true)
-                    ?? @this.GetImplementedInterfaceProperties()
+                    ?? @this
+                        .GetImplementedInterfaceProperties()
                         .Select(p => p.GetCustomAttribute<ConfigurableAttribute>())
                         .FirstOrDefault(a => a is not null);
                 return configurableAttribute is null ? setMethod.IsPublic : configurableAttribute.Configurable;
@@ -121,7 +122,9 @@ public static class PrototypePropertyExtensions
                 yield break;
             }
 
-            var accessors = new HashSet<MethodInfo>(@this.GetAccessors(nonPublic: true).Select(m => m.GetBaseDefinition()));
+            var accessors = new HashSet<MethodInfo>(
+                @this.GetAccessors(nonPublic: true).Select(m => m.GetBaseDefinition())
+            );
             foreach (var iface in type.GetInterfaces())
             {
                 var map = type.GetInterfaceMap(iface);

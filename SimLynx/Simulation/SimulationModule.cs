@@ -1,6 +1,7 @@
 using Autofac;
 using SimLynx.Core.Hooks;
 using SimLynx.Core.Phasing;
+using SimLynx.Simulation.ComponentModel;
 
 namespace SimLynx.Simulation;
 
@@ -11,6 +12,8 @@ internal class SimulationModule : Module
         base.Load(builder);
 
         builder.RegisterPhase<SimulationPhase>();
+
+        builder.RegisterModule<ComponentModelModule>();
 
         builder
             .RegisterHook<OnSimulationUpdate>()

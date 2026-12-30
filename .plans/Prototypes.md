@@ -3,8 +3,8 @@
 Status: core architecture settled and working end to end; properties migrated; context prototypes implemented.
 
 Last reviewed against `SimLynx/Design/Prototyping` after the context prototype work and refactor cleanup (on top of
-`190dc02`). The core library builds and `SimLynx.Tests` passes (30 tests). The component model is temporarily excluded from the build (see
-`ComponentModel.md`), so `SimLynx.Features.World` does not build.
+`190dc02`). The whole solution builds, including the component model (migrated onto this API; see `ComponentModel.md`)
+and `SimLynx.Features.World`, and `SimLynx.Tests` passes (30 tests).
 
 ## Intent
 
@@ -355,8 +355,7 @@ The review of `190dc02` found these problems; all are fixed and covered by tests
 3. **`TypedDictionary.Merge` mutates.** If an existing value implements `IMergeable`, `Merge` merges into it in place.
    When a blueprint merges a caller's instance context over a shared compiled context value, that shared value could
    be modified. No current context type is `IMergeable`.
-4. **`IPrototypeContext` is a leftover** used only by the excluded component model; remove it during that migration.
-5. **Hooks fire for context builds.** `OnPrototypeInstanceCreating`/`Created` fire for each context prototype build,
+4. **Hooks fire for context builds.** `OnPrototypeInstanceCreating`/`Created` fire for each context prototype build,
    including when an existing value is only refined.
 
 ## Next Steps
@@ -365,7 +364,7 @@ The review of `190dc02` found these problems; all are fixed and covered by tests
    compilation rules, and errors that name the prototype IDs and chain.
 2. Decide the per-instance context design (above), and whether context dependencies should be declared rather than
    prioritized.
-3. Migrate the component model onto the new API (see `ComponentModel.md`). `ComponentDef` becomes a context prototype.
+3. ~~Migrate the component model onto the new API.~~ Done (see `ComponentModel.md`).
 4. More tests:
     - registry lifecycle: `OnPrototypeAdded`, Design → Simulation catalog creation, abstract and failure cases;
     - reset semantics for non-context configs, once decided.

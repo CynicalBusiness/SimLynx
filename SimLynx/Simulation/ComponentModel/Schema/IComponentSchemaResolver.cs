@@ -1,45 +1,36 @@
 using System;
-using System.Collections.Generic;
 
 namespace SimLynx.Simulation.ComponentModel.Schema;
 
 /// <summary>
 /// Resolver for component schemas.
 /// </summary>
+/// <remarks>
+/// A component type has a single schema, compiled from the schema definitions of the type and each of its base types.
+/// </remarks>
 public interface IComponentSchemaResolver
 {
     /// <summary>
-    /// Gets an enumerate of all schemas, starting from the most specific, for the given
-    /// <paramref name="componentType"/>.
+    /// Gets the schema for the given <paramref name="componentType"/>.
     /// </summary>
-    /// <param name="componentType"></param>
-    /// <returns>An enumerable of all schemas for the specified component type.</returns>
-    public IEnumerable<IComponentSchema> GetSchemas(Type componentType);
-
-    /// <summary>
-    /// Gets an enumerate of all schemas, starting from the most specific, for the
-    /// <typeparamref name="TComponent"/> component.
-    /// </summary>
-    /// <typeparam name="TComponent">The type of the component.</typeparam>
-    /// <returns>An enumerable of all schemas for the specified component type.</returns>
-    public IEnumerable<IComponentSchema> GetSchemas<TComponent>()
-        where TComponent : Component
-    {
-        return GetSchemas(typeof(TComponent));
-    }
+    /// <param name="componentType">The type of the component.</param>
+    /// <returns>The schema for the component type.</returns>
+    public IComponentSchema GetSchema(Type componentType);
 }
 
 /// <summary>
-/// Resolver for <typeparamref name="TComponent"/> component schemas.
+/// Resolver for the <typeparamref name="TComponent"/> component schema.
 /// </summary>
-/// <typeparam name="TComponent"></typeparam>
+/// <remarks>
+/// A component type has a single schema, compiled from the schema definitions of the type and each of its base types.
+/// </remarks>
+/// <typeparam name="TComponent">The type of the component.</typeparam>
 public interface IComponentSchemaResolver<TComponent>
     where TComponent : Component
 {
     /// <summary>
-    /// Gets an enumerate of all schemas, starting from the most specific, for the
-    /// <typeparamref name="TComponent"/> component.
+    /// Gets the schema for the <typeparamref name="TComponent"/> component type.
     /// </summary>
-    /// <returns>The enumerable of all schemas for the specified component type.</returns>
-    public IEnumerable<IComponentSchema> GetSchemas();
+    /// <returns>The schema for the component type.</returns>
+    public IComponentSchema<TComponent> GetSchema();
 }

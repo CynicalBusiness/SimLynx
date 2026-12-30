@@ -98,8 +98,7 @@ public class Blueprint<TSubject>(IBlueprintCompileOptions<TSubject> options) : I
         IPrototype prototype,
         IComponentContext container,
         BlueprintSubjectFactory<TSubject> subjectFactory
-    ) : IBlueprintDraft<TSubject>,
-            ICloneable<Draft>
+    ) : IBlueprintDraft<TSubject>, ICloneable<Draft>
     {
         /// <summary>
         ///     Creates a new <see cref="Draft"/> for the given <paramref name="prototype"/> that resolves its subject

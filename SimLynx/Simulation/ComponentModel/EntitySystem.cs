@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using SimLynx.Core.NodeGraphs;
 using SimLynx.Simulation.ComponentModel.Prototyping;
 
 namespace SimLynx.Simulation.ComponentModel;
@@ -9,14 +10,14 @@ namespace SimLynx.Simulation.ComponentModel;
 /// </summary>
 public class EntitySystem(IComponentPrototype<Entity> prototype) : ISystem
 {
-    private readonly ImmutableDictionary<ComponentAddress, ComponentNode> _components;
+    private readonly ImmutableDictionary<GraphAddress, ComponentNode> _components;
 
     internal readonly struct ComponentNode(ComponentInfo info, Component instance)
     {
         public ComponentInfo Info { get; } = info;
         public Component Instance { get; } = instance;
 
-        public ComponentAddress Address => Info.Address;
+        public GraphAddress Address => Info.Address;
     }
 
     internal sealed class ComponentNodeComparer : IEqualityComparer<ComponentNode>

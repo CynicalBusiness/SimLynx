@@ -30,10 +30,11 @@ public class Entity(IComponentContextInfo ctx) : Component(ctx)
     /// </summary>
     protected readonly InstanceState<Guid> entityId;
 
-    internal class Config : IComponentTypeConfig<Entity>
+    internal sealed class Def : ComponentSchemaDefinition<Entity>
     {
-        public void Configure(IComponentSchemaBuilder<Entity> builder)
+        public override void Configure(IComponentSchemaBuilder<Entity> builder)
         {
+            // TODO stub
             throw new NotImplementedException();
         }
     }
