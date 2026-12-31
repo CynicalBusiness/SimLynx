@@ -378,3 +378,7 @@ The review of `190dc02` found these problems; all are fixed and covered by tests
   config?
 - Nested property configs on value-type members: should they be supported (by configuring through a `ref`/write-back
   path), or rejected?
+- Presentation-only configuration (e.g. which engine scene presents a prototype; see
+  [Presentation content](./Presentation.md#presentation-content)): should it be separate prototypes that only some
+  phases load, or ordinary properties that the simulation ignores (or both)? Either way, UGC must be able to ship it
+  alongside the prototypes it describes.

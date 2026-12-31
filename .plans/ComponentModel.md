@@ -20,7 +20,8 @@ starts. The only structural changes at simulation time are instance adds and del
 - data layouts are known in advance and never migrate between "archetypes";
 - dependencies between components in a tree resolve statically, to data with the same row indexing;
 - components on different prototypes are physically distinct and can always run in parallel;
-- scheduling, save data, and (later) net sync can be planned against a fixed schema.
+- scheduling, save data, and (later) [presentation](./Presentation.md) to players can be planned against a fixed
+  schema.
 
 The primary goal is that this is easy to use compared to alternatives such as Unity DOTS. Consumers, including
 middleware such as `SimLynx.Features.World`, should write against a small surface that never names storage, threads,
@@ -32,7 +33,11 @@ or buffers, so that internals can change later without breaking consumers that f
   Simulation phase. The update schedule is built while setting up that phase, during the prior phase (Design by
   default).
 - **Pass**: an ordered unit of work within a tick (currently `Update` and `PostUpdate`).
-- **Stage**: an independent simulation world (`IStage`), each with its own component instances.
+- **Stage**: an independent simulation world (`IStage`), each with its own component instances. The engine always
+  spawns one stage, colloquially the **backstage**. It is not special otherwise: games are suggested to use it for
+  things that are not really part of their physical world or are purely technical (e.g. player data, or connected
+  clients; see [Presentation](./Presentation.md#stages-and-the-backstage)), and to create world stages as they need
+  them.
 - **Slice**: a contiguous range of instance rows of one entity prototype, handed to a component's update.
 - **Schema**: the frozen, compiled description of a component CLR type (declarations, dependencies, handlers, defaults)
   that the simulation uses. A component type has exactly one schema. "Config" is reserved for prototype configuration.
@@ -504,8 +509,9 @@ public class Health(IComponentContextInfo ctx) : Component(ctx), IDamageable
 ```
 
 Messages preserve the component boundary (the receiver owns its invariants), batch naturally, and are parallel-safe.
-Under a future server-authoritative state sync, client intents can be expressed as the same messages, making receiver
-contracts the client interaction API.
+Messages are internal to the simulation: players never send them. Players send
+[requests](./Presentation.md#requests), which are validated at the presentation boundary; the work derived from an
+accepted request (a [command](./Presentation.md#commands)) may then use messages like any other simulation code.
 
 ### Enabled modes
 
@@ -529,11 +535,15 @@ Delivery points are fixed positions in the tick. Every enqueued message names on
 - Custom delivery points (e.g. a reduced-rate `AIThink`), reduced-rate handlers (`.Every(n)`), and scheduled
   (future-tick) messages are possible later extensions.
 
+[Presentation](./Presentation.md) adds two fixed points around these, which are not message delivery points: player
+requests are handled at the start of the tick, before `Update`, and the presentation pass runs after structural sync.
+
 A tick is therefore an ordered list of delivery points:
 
 ```
-Update → PostUpdate → end-of-tick messages → structural sync:
+requests → Update → PostUpdate → end-of-tick messages → structural sync:
     resolve deletes (incl. cascades) → Destroying → remove → add spawns → Spawned
+→ presentation
 ```
 
 - A message enqueued for a delivery point that has already passed this tick, or that is currently being delivered,
@@ -961,7 +971,7 @@ surface above (handles, `Slice`, exposed accessors, messages) without changing c
 
 - **Chunked columns:** fixed rows-per-chunk per entity prototype (likely derived from a byte budget at Design), SoA
   within a chunk. Avoids whole-column reallocation on growth; chunk boundaries become natural slice/work-item
-  boundaries; enabled masks and dirty bits live per chunk (groundwork for save deltas and net delta sync).
+  boundaries; enabled masks and dirty bits live per chunk (groundwork for save deltas and presentation change detection).
 - **Layout-keyed tables:** prototypes with identical layouts could share storage, with one prototype per chunk so
   per-prototype constants still hold within a slice. Mitigates fragmentation from many small UGC prototypes.
 - **Unmanaged vs. managed:** branch internally on `RuntimeHelpers.IsReferenceOrContainsReferences<T>()`, which the JIT
@@ -1101,3 +1111,11 @@ basic tests. No instances, storage, scheduling, or messaging.
 - Cross-entity writes remain partially open: are messages plus a possible declared escape hatch sufficient?
 - Should the dependency config offer an `.Unordered()` opt-out from the start?
 - Which dependency relationships, if any, impose initialization order beyond containment order?
+- Later: **transient entities**, which are never saved (e.g. [clients](./Presentation.md#client-entities)). Most
+  likely an `IsPersistent`-style property or schema declaration on entity prototypes. What happens to links from
+  persistent entities to transient ones when saving?
+- **Cross-stage references**: stages are otherwise independent, but [Presentation](./Presentation.md) needs entities
+  in world stages to link to entities in the backstage (e.g. an owner faction, or a membership in a group), with
+  memberships resolving across stages. When do such reads see the other stage's state (e.g. only changes committed at
+  structural sync), so that stages keep running in parallel? Are references between any two stages allowed, or only
+  into the backstage?
